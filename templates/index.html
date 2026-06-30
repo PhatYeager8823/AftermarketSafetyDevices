@@ -1,0 +1,2160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Safety Driver HUD</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <style>
+        body { 
+            background-color: #0b0f19;
+            color: #e2e8f0; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            overflow-x: hidden;   /* Không cho cuộn ngang */
+            overflow-y: auto;     /* Cho phép cuộn dọc khi cần */
+            margin: 0;
+        }
+        
+        /* Layout Tổng thể */
+        .dashboard-container {
+            min-height: 100vh;     /* Ít nhất phần full, tự mở rộng nếu cần */
+            display: flex;
+            flex-direction: column;
+            padding: 12px;
+            box-sizing: border-box;
+        }
+        
+        .dashboard-container > .row {
+            flex: 1;
+            min-height: 560px;
+        }
+        
+        .dashboard-container > .row > div {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Header */
+        .hud-header {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(51, 65, 85, 0.7);
+            border-radius: 12px;
+            padding: 10px 20px;
+            margin-bottom: 12px;
+            backdrop-filter: blur(10px);
+            flex-shrink: 0; /* Header không co lại */
+            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+
+        /* Khung Camera */
+        .video-card {
+            background: #000;
+            border: 2px solid #334155;
+            border-radius: 16px;
+            overflow: hidden;
+            flex: 1; /* Tự động lấy toàn bộ chiều cao khả dụng */
+            min-height: 560px;
+            aspect-ratio: 16 / 9;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+        .video-card img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain; /* Giữ đúng tỷ lệ camera, không bị méo hay giãn */
+        }
+
+        /* Bảng Thông số bên phải */
+        .stats-card {
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid rgba(51, 65, 85, 0.7);
+            border-radius: 16px;
+            flex: 1; /* Tự động lấy toàn bộ chiều cao khả dụng */
+            min-height: 560px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            backdrop-filter: blur(12px);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+        
+        /* Ghi đè text-muted để không bị đen và trùng nền */
+        .text-muted {
+            color: #94a3b8 !important; /* Xám bạc sáng sủa */
+        }
+
+        /* Danh sách thông số chi tiết */
+        .hud-stats-list span:not([class]) {
+            color: #cbd5e1 !important; /* Đảm bảo nhãn "Engine AI", "Kết nối máy chủ", "Âm thanh cảnh báo" luôn rõ nét */
+        }
+
+        /* Điểm số & Trạng thái */
+        .score-circle {
+            width: 110px;
+            height: 110px;
+            border-radius: 50%;
+            border: 6px solid #334155;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 15px;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+        .score-value { font-size: 2.8rem; font-weight: 800; line-height: 1; }
+        
+        .status-badge {
+            font-size: 1.4rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 8px 12px;
+            border-radius: 10px;
+            text-align: center;
+            margin-bottom: 8px; /* Đẩy phần dưới xuống */
+            letter-spacing: 2px;
+            flex-shrink: 0;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Hiệu ứng Cảnh báo Khẩn cấp */
+        .critical-border {
+            border-color: #ef4444 !important;
+            box-shadow: 0 0 40px rgba(239, 68, 68, 0.5);
+            animation: pulse-border 1s infinite;
+        }
+        @keyframes pulse-border {
+            0% { border-color: #ef4444; }
+            50% { border-color: #7f1d1d; }
+            100% { border-color: #ef4444; }
+        }
+
+        .drowsy-border {
+            border-color: #f59e0b !important;
+            box-shadow: 0 0 35px rgba(245, 158, 11, 0.45);
+            animation: pulse-orange-border 1.5s infinite;
+        }
+        @keyframes pulse-orange-border {
+            0% { border-color: #f59e0b; }
+            50% { border-color: #b45309; }
+            100% { border-color: #f59e0b; }
+        }
+        
+        .distracted-border {
+            border-color: #eab308 !important;
+            box-shadow: 0 0 30px rgba(234, 179, 8, 0.35);
+            animation: pulse-yellow-border 2s infinite;
+        }
+        @keyframes pulse-yellow-border {
+            0% { border-color: #eab308; }
+            50% { border-color: #854d0e; }
+            100% { border-color: #eab308; }
+        }
+        
+        .alert-banner {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(239, 68, 68, 0.95);
+            color: white;
+            padding: 15px 40px;
+            border-radius: 50px;
+            font-size: 2rem;
+            font-weight: 900;
+            letter-spacing: 2px;
+            display: none;
+            backdrop-filter: blur(5px);
+            white-space: nowrap;
+            box-shadow: 0 0 30px rgba(239, 68, 68, 0.6);
+            z-index: 10;
+        }
+        
+        /* Chế độ Ẩn Camera nhưng vẫn stream ngầm */
+        .hidden-stream {
+            display: none !important;
+        }
+
+        /* Placeholder khi ẩn camera: phủ TOÀN BỘ khung video-card bằng position absolute
+           -> Khung cha (video-card) KHÔNG bị co lại, kích thước luôn cố định
+           -> Các overlay cảnh báo (alert-banner, sos-active-overlay) vẫn hiển thị đúng vị trí */
+        #camera-placeholder {
+            position: absolute;
+            inset: 0;              /* top:0; right:0; bottom:0; left:0 */
+            display: flex;         /* mặc định hiện placeholder khi camera đang ẩn */
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            background: #000;      /* Nền đen giống camera feed, không bị trong suốt */
+            z-index: 1;            /* Nằm trên img camera nhưng dưới các overlay cảnh báo (z-3) */
+        }
+
+        @media (max-width: 991.98px) {
+            .dashboard-container > .row {
+                min-height: auto;
+            }
+
+            .video-card,
+            .stats-card {
+                min-height: 420px;
+            }
+        }
+
+        
+        @keyframes pulse-glow {
+            0% { transform: scale(1); opacity: 0.8; }
+            50% { transform: scale(1.03); opacity: 1; filter: drop-shadow(0 0 20px rgba(25, 135, 84, 0.6)); }
+            100% { transform: scale(1); opacity: 0.8; }
+        }
+
+        /* === HIỆU ỨNG CẢNH BÁO KHẨN CẤP (RUNG & CHỚP ĐỎ) === */
+        /* Hiệu ứng rung giật sang hai bên */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            10%, 50%, 90% { transform: translateX(-8px) rotate(-1deg); }
+            30%, 70% { transform: translateX(8px) rotate(1deg); }
+        }
+        /* Hiệu ứng nhấp nháy bóng viền đỏ */
+        @keyframes dangerPulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(244,63,94,0); border-color: #f43f5e; }
+            50% { box-shadow: 0 0 40px 15px rgba(244,63,94,0.7); border-color: #ff0033; }
+        }
+        /* Hiệu ứng chớp đỏ mờ dần toàn màn hình */
+        @keyframes flashOverlay {
+            0%, 100% { opacity: 0; }
+            20%, 60% { opacity: 1; }
+            40%, 80% { opacity: 0.4; }
+        }
+        /* Class kích hoạt rung cột hiển thị thông tin làn / camera feed */
+        .shake-danger {
+            animation: shake 0.4s ease-in-out 4, dangerPulse 0.6s ease-in-out 4;
+            border-color: #f43f5e !important;
+            border-width: 3px !important;
+        }
+        /* Cấu hình khung flash đỏ toàn màn hình */
+        #alert-flash {
+            position: fixed; 
+            inset: 0; 
+            pointer-events: none; 
+            z-index: 100000; /* Nằm trên cả màn hình khóa z-index 99999 */
+            background: rgba(220, 20, 60, 0.35);
+            display: none;
+        }
+        #alert-flash.active { 
+            display: block; 
+            animation: flashOverlay 0.5s ease-in-out 3; 
+        }
+        #alert-flash.active-continuous { 
+            display: block; 
+            animation: flashOverlay 1.5s ease-in-out infinite; 
+        }
+        .security-frozen {
+            animation: dangerPulse 1.5s ease-in-out infinite !important;
+            border-color: #ff0033 !important;
+            border-width: 2px !important;
+        }
+        /* Hiệu ứng chớp đỏ cho nhãn trạng thái (Status badge) */
+        @keyframes badgeDanger {
+            0%, 100% { background: rgba(244,63,94,0.2); }
+            50% { background: rgba(244,63,94,0.8); color: #fff; }
+        }
+        .badge-alert { 
+            animation: badgeDanger 0.4s ease-in-out 6 !important; 
+            color: #fff !important; 
+            border-color: #f43f5e !important; 
+        }
+
+        /* === PREMIUM SCI-FI HUD STYLES === */
+        /* Night Vision Mode Filter & Overlay */
+        .scanlines-overlay {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            z-index: 2;
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%, 
+                rgba(0, 0, 0, 0.25) 50%
+            ), linear-gradient(
+                90deg, 
+                rgba(0, 255, 0, 0.03), 
+                rgba(0, 255, 0, 0.01), 
+                rgba(0, 255, 0, 0.03)
+            );
+            background-size: 100% 4px, 6px 100%;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        .night-vision-active .scanlines-overlay {
+            opacity: 0.6;
+            animation: flicker 0.15s infinite;
+        }
+        .night-vision-active #main-feed,
+        .night-vision-active #camera-placeholder {
+            filter: sepia(1) hue-rotate(90deg) saturate(4) brightness(1.25) contrast(1.3) !important;
+        }
+        
+        /* Circular Progress Ring */
+        .progress-ring {
+            filter: drop-shadow(0 0 6px rgba(16, 185, 129, 0.3));
+        }
+
+        /* Radar Head Pose Widget breathing effect */
+        @keyframes radar-sweep {
+            0% { transform: scale(0.3); opacity: 0.1; }
+            50% { opacity: 0.5; }
+            100% { transform: scale(1); opacity: 0; }
+        }
+        
+        #test-alert-btn:hover {
+            background-color: #0dcaf0;
+            color: #000 !important;
+            box-shadow: 0 0 15px rgba(13, 202, 240, 0.4);
+            transform: translateY(-2px);
+        }
+        
+        .pulse-sos-btn {
+            animation: sos-pulse-btn 1.5s infinite;
+        }
+        @keyframes sos-pulse-btn {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+        
+        .btn-outline-danger:hover {
+            background-color: #ef4444 !important;
+            color: #fff !important;
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
+        }
+        
+        /* Tránh đè lên thông số chẩn đoán AI ở góc trên bên trái */
+        #toggle-nightvision-btn {
+            left: auto !important;
+            right: 0 !important;
+            top: 48px !important;
+        }
+    </style>
+</head>
+
+<body>
+
+<!-- Flash đỏ toàn màn hình khi có cảnh báo ngủ gật -->
+<div id="alert-flash"></div>
+
+<div class="dashboard-container">
+    <div class="hud-header d-flex justify-content-between align-items-center">
+        <div class="d-flex align-items-center gap-3">
+            <h3 class="mb-0 fw-bold text-success"><i class="bi bi-shield-check"></i> AI SAFETY DRIVER</h3>
+            <span class="badge bg-secondary fs-6">ID: TX01</span>
+        </div>
+        <div class="d-flex align-items-center gap-4">
+            <div class="text-info"><i class="bi bi-hdd-network"></i> Hệ thống sẵn sàng</div>
+            <div id="clock" class="fs-4 fw-bold font-monospace text-warning">00:00:00</div>
+        </div>
+    </div>
+
+    <div class="row g-4 m-0">
+        <div class="col-lg-8 p-0 pe-lg-2">
+            <div class="video-card" id="video-box">
+                <!-- Nút tắt/bật chế độ Hồng Ngoại Night Vision -->
+                <button id="toggle-nightvision-btn" class="btn btn-outline-success position-absolute top-0 start-0 m-3 z-3 fw-bold" style="border-radius: 8px;"><i class="bi bi-eye-fill"></i> HỒNG NGOẠI (TẮT)</button>
+
+                <!-- Nút tắt/bật hiển thị Camera -->
+                <button id="toggle-camera-btn" class="btn btn-success position-absolute top-0 end-0 m-3 z-3" style="border-radius: 8px;"><i class="bi bi-camera-video"></i> Hiện Camera</button>
+                
+                <!-- Hiệu ứng dòng quét quét ngang CRT Scanlines -->
+                <div class="scanlines-overlay"></div>
+
+                <!-- Luồng Video thực tế (mặc định đóng khi vừa load trang) -->
+                <img id="main-feed" class="hidden-stream" alt="Đang kết nối Camera...">
+                
+                <!-- Giao diện placeholder khi ẩn Camera (Vẫn đảm bảo AI chạy ngầm) -->
+                <!-- display được quản lý bởi JavaScript thông qua setCameraState() -->
+                <div id="camera-placeholder" class="text-center p-4">
+                    <i class="bi bi-shield-fill-check text-success" style="font-size: 5rem; display: block; margin-bottom: 15px; animation: pulse-glow 2s infinite;"></i>
+                    <h4 class="fw-bold text-success mb-2">Đang tạm dừng (Đã ẩn Camera)</h4>
+                    <p class="text-muted small mb-0">Ấn nút "Hiện Camera" để kích hoạt giám sát an toàn thời gian thực</p>
+                </div>
+
+                
+                <div class="alert-banner" id="alert-banner"><i class="bi bi-exclamation-triangle-fill"></i> TỈNH DẬY NGAY !!!</div>
+
+                <!-- SOS Active Overlay -->
+                <div id="sos-active-overlay" class="position-absolute inset-0 bg-black bg-opacity-90 z-3 text-center d-none flex-column align-items-center justify-content-center p-4" style="backdrop-filter: blur(10px); border-radius: 16px;">
+                    <i class="bi bi-broadcast text-danger" style="font-size: 5rem; animation: pulse-sos-btn 1.5s infinite; display: block; margin-bottom: 10px;"></i>
+                    <h3 class="fw-bold text-danger mt-3 mb-2">ĐANG PHÁT TÍN HIỆU CẦU CỨU KHẨN CẤP</h3>
+                    <p class="text-white-50 mb-4 fs-5" id="sos-overlay-text">Loại sự cố: Đang gửi...</p>
+                    <div class="d-flex gap-3 justify-content-center">
+                        <button id="sos-mute-btn" class="btn fw-bold text-uppercase px-4 py-2" onclick="toggleSOSMute()" style="background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; border: none; box-shadow: 0 0 15px rgba(245, 158, 11, 0.4);"><i class="bi bi-volume-mute-fill me-1"></i> TẮT ÂM THANH</button>
+                        <button class="btn fw-bold px-4 py-2 text-uppercase" onclick="cancelSOSDistress()" style="background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; border: none; box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);"><i class="bi bi-x-circle me-1"></i> HỦY GỬI SOS</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+
+        <div class="col-lg-4 p-0 ps-lg-2">
+            <div class="stats-card">
+                <h5 class="text-center text-muted mb-2 fw-bold letter-spacing-1">MỨC ĐỘ TẬP TRUNG</h5>
+                
+                <!-- Custom SVG Circular Progress Ring -->
+                <div class="position-relative d-flex justify-content-center align-items-center mb-3" style="width: 140px; height: 140px; margin: 0 auto;">
+                    <svg width="140" height="140" viewBox="0 0 140 140" class="progress-ring">
+                        <defs>
+                            <linearGradient id="scoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                                <stop offset="0%" stop-color="#10b981" id="grad-start" />
+                                <stop offset="100%" stop-color="#3b82f6" id="grad-end" />
+                            </linearGradient>
+                        </defs>
+                        <!-- Background circle track -->
+                        <circle cx="70" cy="70" r="58" stroke="rgba(30, 41, 59, 0.8)" stroke-width="8" fill="transparent" />
+                        <!-- Active progress circle -->
+                        <circle id="score-circle-progress" cx="70" cy="70" r="58" 
+                                stroke="url(#scoreGrad)" stroke-width="8" fill="transparent" 
+                                stroke-dasharray="364.4" stroke-dashoffset="364.4"
+                                stroke-linecap="round" transform="rotate(-90 70 70)"
+                                style="transition: stroke-dashoffset 0.35s ease, stroke 0.3s ease; filter: drop-shadow(0 0 4px rgba(16, 185, 129, 0.5));" />
+                    </svg>
+                    <!-- Text inside ring -->
+                    <div class="position-absolute text-center d-flex flex-column align-items-center justify-content-center" style="z-index: 2;">
+                        <span class="score-value text-secondary" id="score-val" style="font-size: 2.5rem; font-weight: 800; line-height: 1; text-shadow: 0 0 10px rgba(255,255,255,0.1);">-</span>
+                        <span class="text-muted small" style="font-size: 0.75rem; letter-spacing: 1px; font-weight: 600;">FATIGUE</span>
+                    </div>
+                </div>
+
+                <div class="status-badge bg-secondary text-white" id="status-text">
+                    TẠM DỪNG
+                </div>
+
+                <!-- Radar Head-Pose Tracker Widget -->
+                <div class="my-2 text-center">
+                    <span class="text-muted small d-block mb-2 fw-semibold" style="letter-spacing: 1px;"><i class="bi bi-eye-fill text-info"></i> ĐỊNH VỊ HƯỚNG NHÌN (GAZE ORIENTATION)</span>
+                    <div class="position-relative mx-auto" style="width: 110px; height: 110px; background: rgba(15, 23, 42, 0.6); border: 2px dashed rgba(51, 65, 85, 0.8); border-radius: 50%; box-shadow: inset 0 0 15px rgba(0, 0, 0, 0.6);">
+                        <!-- Radial division ring -->
+                        <div class="position-absolute" style="top: 25%; left: 25%; width: 50%; height: 50%; border: 1px dotted rgba(51, 65, 85, 0.4); border-radius: 50%;"></div>
+                        <!-- Center lines -->
+                        <div class="position-absolute" style="top: 50%; left: 0; width: 100%; height: 1px; background: rgba(51, 65, 85, 0.4);"></div>
+                        <div class="position-absolute" style="top: 0; left: 50%; width: 1px; height: 100%; background: rgba(51, 65, 85, 0.4);"></div>
+                        
+                        <!-- Dynamic Pitch/Yaw Cursor -->
+                        <div id="radar-dot" class="position-absolute bg-success rounded-circle" style="width: 12px; height: 12px; top: calc(50% - 6px); left: calc(50% - 6px); transition: all 0.1s cubic-bezier(0.1, 0.8, 0.3, 1.0); box-shadow: 0 0 10px #10b981, 0 0 20px #10b981; z-index: 3;"></div>
+                        
+                        <!-- Breathing sweep circle -->
+                        <div id="radar-ring" class="position-absolute rounded-circle" style="inset: 0; border: 1.5px solid rgba(16, 185, 129, 0.3); pointer-events: none; animation: radar-sweep 4s linear infinite;"></div>
+                    </div>
+                    <div class="d-flex justify-content-center gap-3 mt-2 font-monospace text-muted small" style="font-size: 0.75rem;">
+                        <span>PITCH: <span id="radar-pitch" class="text-light fw-bold">0.0°</span></span>
+                        <span>YAW: <span id="radar-yaw" class="text-light fw-bold">0.0°</span></span>
+                    </div>
+                </div>
+
+                <hr class="border-secondary my-2">
+
+                <div class="hud-stats-list">
+                    <div class="d-flex justify-content-between mb-3">
+                        <span><i class="bi bi-cpu text-info" id="engine-ai-status-icon"></i> Engine AI</span>
+                        <span class="text-success fw-bold" id="engine-ai-status-text">Hoạt động (30 FPS)</span>
+                    </div>
+
+                    <div class="d-flex justify-content-between mb-3">
+                        <span><i class="bi bi-broadcast text-info"></i> Kết nối máy chủ</span>
+                        <span class="text-success fw-bold" id="ws-status">Đang kết nối...</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span><i class="bi bi-geo-alt-fill text-success" id="gps-status-icon"></i> Định vị GPS</span>
+                        <span class="text-info font-monospace fw-bold" id="hud-gps-coords">21.02850°, 105.85420°</span>
+                    </div>
+                    <div class="text-end text-muted mb-3" id="hud-gps-address" style="font-size: 0.72rem; max-width: 100%; word-wrap: break-word; text-transform: none; margin-top: -4px; opacity: 0.85; transition: all 0.3s ease;">
+                        <i class="bi bi-geo-fill text-warning me-1"></i> Đang xác định vị trí cụ thể...
+                    </div>
+
+                    <div class="d-flex justify-content-between">
+                        <span><i class="bi bi-volume-mute text-danger" id="audio-status-icon"></i> Âm thanh cảnh báo</span>
+                        <span class="text-danger fw-bold" id="audio-status-text">Đã Tắt</span>
+                    </div>
+                </div>
+                
+                <!-- System Auditory Test Simulator Button -->
+                <button id="test-alert-btn" class="btn btn-outline-info w-100 mt-3 border-2 fw-bold text-uppercase" style="border-radius: 10px; font-size: 0.85rem; letter-spacing: 0.5px;">
+                    <i class="bi bi-volume-up-fill me-1"></i> Kiểm tra hệ thống loa
+                </button>
+                
+                <!-- SOS Distress Panic Button -->
+                <button id="sos-btn" class="btn btn-danger w-100 mt-3 border-0 fw-bold text-uppercase pulse-sos-btn" style="border-radius: 10px; font-size: 0.85rem; letter-spacing: 0.5px; background: linear-gradient(135deg, #ef4444, #b91c1c); box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); transition: all 0.3s ease;">
+                    <i class="bi bi-exclamation-octagon-fill me-1"></i> GỬI SOS CỨU HỘ KHẨN CẤP
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Chọn Loại SOS Cấp Cứu -->
+<div class="modal fade" id="sosModal" tabindex="-1" aria-hidden="true" style="z-index: 99999;">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark border-danger shadow-lg" style="border-radius: 12px; background: radial-gradient(circle at top right, #2d1a24, #0f0b0d); border: 2px solid #ef4444 !important;">
+            <div class="modal-header border-danger">
+                <h5 class="modal-title fw-bold text-danger"><i class="bi bi-exclamation-triangle-fill me-2"></i>CHỌN LOẠI SỰ CỐ SOS</h5>
+                <button type="button" id="sos-modal-close" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-4 text-center">
+                <p class="text-muted small mb-4">Hệ thống sẽ gửi thông tin định vị GPS kèm loại sự cố về máy tính quản lý điều hành để lập tức cử lực lượng cứu hộ hỗ trợ.</p>
+                <div class="d-flex flex-column gap-3">
+                    <button type="button" class="btn btn-outline-danger text-start py-3 fs-6 fw-semibold text-white sos-option" data-sos-type="Hư hỏng động cơ">
+                        <i class="bi bi-tools me-2 text-danger"></i> 🚗 HƯ HỎNG ĐỘNG CƠ / HỎNG XE
+                    </button>
+                    <button type="button" class="btn btn-outline-danger text-start py-3 fs-6 fw-semibold text-white sos-option" data-sos-type="Nổ lốp / Bể bánh">
+                        <i class="bi bi-speedometer2 me-2 text-danger"></i> 🛞 NỔ LỐP / BỂ BÁNH XE
+                    </button>
+                    <button type="button" class="btn btn-outline-danger text-start py-3 fs-6 fw-semibold text-white sos-option" data-sos-type="Tai nạn / Cần y tế">
+                        <i class="bi bi-heart-pulse-fill me-2 text-danger"></i> 🚑 CỨU HỘ Y TẾ / TAI NẠN
+                    </button>
+                    <button type="button" class="btn btn-outline-danger text-start py-3 fs-6 fw-semibold text-white sos-option" data-sos-type="Đe dọa an ninh">
+                        <i class="bi bi-shield-slash-fill me-2 text-danger"></i> 🥷 NGUY HIỂM / ĐE DỌA AN NINH
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Fullscreen Cybersecurity Lock Overlay -->
+<div id="security-overlay" class="position-fixed top-0 start-0 w-100 h-100 d-flex flex-column align-items-center justify-content-center" style="z-index: 99999; background: radial-gradient(circle at center, #0d1117, #05070a); color: #fff; font-family: 'Outfit', sans-serif; overflow-y: auto; padding: 20px 0;">
+    
+    <!-- Animated Neon Matrix Scan Box -->
+    <div class="position-absolute w-100 h-100 opacity-10 pointer-events-none" style="background-image: linear-gradient(rgba(0, 255, 100, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 255, 100, 0.1) 1px, transparent 1px); background-size: 30px 30px;"></div>
+    
+    <div id="security-card" class="card p-4 bg-dark bg-opacity-70 border-secondary text-center shadow-lg position-relative overflow-hidden" style="width: 460px; max-width: 90%; border-radius: 20px; backdrop-filter: blur(20px); border: 1px solid rgba(0, 242, 254, 0.2) !important; box-shadow: 0 0 40px rgba(0, 242, 254, 0.15) !important; flex-shrink: 0;">
+        
+        <!-- Pulsing Header Badge -->
+        <div class="badge bg-danger text-white mb-3 py-2 px-3 fw-bold tracking-wider uppercase font-monospace shadow-sm animate-pulse" style="font-size: 0.8rem; letter-spacing: 2px;">
+            <i class="bi bi-shield-lock-fill me-2"></i>Hệ thống đã bị khóa
+        </div>
+        
+        <h3 class="fw-bold text-info mb-2 text-uppercase tracking-wide" style="font-family: 'Outfit', sans-serif;">Xác thực tài xế</h3>
+        <p id="security-instruction" class="text-white-50 small mb-3">Vui lòng nhìn thẳng vào camera để nhận diện khuôn mặt Face ID.</p>
+        
+        <!-- Live Camera Scan Widget Section -->
+        <div id="security-face-section">
+            <div class="position-relative mb-2 mx-auto rounded-circle overflow-hidden border border-info shadow-lg" style="width: 200px; height: 200px; flex-shrink: 0; aspect-ratio: 1 / 1; border-width: 3px !important; box-shadow: 0 0 25px rgba(0, 242, 254, 0.3) !important;">
+                <video id="security-video" autoplay muted class="w-100 h-100" style="object-fit: cover; transition: transform 0.3s ease; transform: scaleX(-1);"></video>
+                
+                <!-- Matrix scanning line effect -->
+                <div class="position-absolute w-100" style="height: 4px; background: linear-gradient(to right, transparent, #00f2fe, transparent); top: 0; left: 0; animation: scanLine 2s linear infinite; box-shadow: 0 0 10px #00f2fe;"></div>
+                
+                <!-- Corner HUD decorations -->
+                <div class="position-absolute top-0 start-0 border-top border-start border-info" style="width: 15px; height: 15px; border-width: 2px !important;"></div>
+                <div class="position-absolute top-0 end-0 border-top border-end border-info" style="width: 15px; height: 15px; border-width: 2px !important;"></div>
+                <div class="position-absolute bottom-0 start-0 border-bottom border-start border-info" style="width: 15px; height: 15px; border-width: 2px !important;"></div>
+                <div class="position-absolute bottom-0 end-0 border-bottom border-end border-info" style="width: 15px; height: 15px; border-width: 2px !important;"></div>
+            </div>
+            
+            <!-- Camera index is permanently hardcoded to 2 (Webcam) -->
+            <div id="security-face-status" class="badge bg-secondary mb-4 py-2 w-100 text-start" style="font-size: 0.8rem; white-space: normal; word-break: break-word;"><i class="bi bi-camera me-1"></i> Đang mở camera xác thực...</div>
+        </div>
+
+        <!-- PIN Pad fallback Section (hidden by default, shown after 3 failed Face ID scans) -->
+        <div id="security-pin-section" class="mt-2 text-start d-none">
+            <label class="form-label text-white-50 fw-semibold small mb-2"><i class="bi bi-key-fill me-1 text-info"></i>Vui lòng nhập mã PIN 4 số để truy cập</label>
+            <form onsubmit="submitSecurityPin(event)">
+                <div class="d-flex justify-content-center gap-2 mb-3">
+                    <input type="password" maxlength="1" class="form-control pin-input bg-dark border-secondary text-center text-info fw-bold fs-4 rounded font-monospace" required style="width: 55px; height: 55px; box-shadow: none;" onkeyup="movePinFocus(this, 'pin2')" id="pin1">
+                    <input type="password" maxlength="1" class="form-control pin-input bg-dark border-secondary text-center text-info fw-bold fs-4 rounded font-monospace" required style="width: 55px; height: 55px; box-shadow: none;" onkeyup="movePinFocus(this, 'pin3', 'pin1')" id="pin2">
+                    <input type="password" maxlength="1" class="form-control pin-input bg-dark border-secondary text-center text-info fw-bold fs-4 rounded font-monospace" required style="width: 55px; height: 55px; box-shadow: none;" onkeyup="movePinFocus(this, 'pin4', 'pin2')" id="pin3">
+                    <input type="password" maxlength="1" class="form-control pin-input bg-dark border-secondary text-center text-info fw-bold fs-4 rounded font-monospace" required style="width: 55px; height: 55px; box-shadow: none;" onkeyup="movePinFocus(this, null, 'pin3')" id="pin4">
+                </div>
+                
+                <div id="security-pin-alert" class="alert alert-danger p-2 small d-none" role="alert"></div>
+                
+                <button type="submit" class="btn btn-info w-100 fw-bold py-2 mt-2 text-dark" id="btnSecurityPinSubmit" style="background: linear-gradient(135deg, #00f2fe, #4facfe); border: none; box-shadow: 0 0 15px rgba(0, 242, 254, 0.4);">
+                    <i class="bi bi-unlock-fill me-1"></i>XÁC THỰC MÃ PIN
+                </button>
+            </form>
+        </div>
+        
+        <!-- Decorative subtle footer -->
+        <div class="mt-4 pt-3 border-top border-secondary border-opacity-20 text-white-50 font-monospace" style="font-size: 0.65rem; letter-spacing: 1px;">
+            SECURE ACCESS DRIVER SYSTEM v3.5
+        </div>
+    </div>
+</div>
+
+<style>
+    @keyframes scanLine {
+        0% { top: 0%; }
+        50% { top: 100%; }
+        100% { top: 0%; }
+    }
+    .pin-input:focus {
+        border-color: #00f2fe !important;
+        box-shadow: 0 0 10px rgba(0, 242, 254, 0.3) !important;
+    }
+</style>
+
+<script>
+    // Đồng hồ góc phải
+    setInterval(() => {
+        document.getElementById('clock').innerText = new Date().toLocaleTimeString('vi-VN');
+    }, 1000);
+
+    // KẾT NỐI WEBSOCKET (Có auto-reconnect khi mất mạng hoặc restart server)
+    const driverId = "TX01";
+    let ws; // Dùng let thay vì const để có thể tạo lại đối tượng WebSocket khi reconnect
+    let wsReconnectTimer = null; // Lưu timer để tránh trùng lặp
+
+    // Các Elements cần tương tác (Lấy một lần duy nhất trên toàn cục)
+    const videoBox = document.getElementById('video-box');
+    const alertBanner = document.getElementById('alert-banner');
+    const statusText = document.getElementById('status-text');
+    const scoreVal = document.getElementById('score-val');
+    const scoreCircleProgress = document.getElementById('score-circle-progress');
+    const wsStatus = document.getElementById('ws-status');
+    const toggleCameraBtn = document.getElementById('toggle-camera-btn');
+    const mainFeed = document.getElementById('main-feed');
+    const cameraPlaceholder = document.getElementById('camera-placeholder');
+    
+    // Tự động kết nối lại khi mất mạng hoặc khởi động lại server
+    if (mainFeed) {
+        mainFeed.onerror = function() {
+            if (cameraActive && !window.isSOSActive) {
+                console.warn("⚠️ Mất kết nối luồng Video. Đang tự động thử kết nối lại sau 2 giây...");
+                setTimeout(() => {
+                    if (cameraActive && !window.isSOSActive) {
+                        mainFeed.src = "/video_feed/TX01?" + new Date().getTime();
+                    }
+                }, 2000);
+            }
+        };
+    }
+    
+    // Mặc định camera ở trạng thái đóng (false) khi load trang, tài xế sẽ tự bấm mở nếu muốn
+    let cameraActive = false;
+    window.isSOSActive = false;
+    window.sosRegisteredOnServer = false;
+
+    // Elements cho radar & night vision
+    const radarDot = document.getElementById('radar-dot');
+    const radarPitch = document.getElementById('radar-pitch');
+    const radarYaw = document.getElementById('radar-yaw');
+    const toggleNightvisionBtn = document.getElementById('toggle-nightvision-btn');
+    let nightVisionActive = false;
+
+    // --- BỘ QUẢN LÝ CẢNH BÁO ÂM THANH (TIỂU LUẬN TỐT NGHIỆP) ---
+    let lastState = "TẠM DỪNG";
+    let lastAlertTime = 0;
+    const ALERT_COOLDOWN = 3000;
+    let speakTimeout = null;
+    let alarmAfterSpeechTimeout = null; // Hẹn giờ phát còi sau khi đọc xong
+    let currentUtterance = null; // Đối tượng TTS đang phát hiện tại
+
+    // Hàm hủy bỏ TTS an toàn, tránh trigger callback phát còi ngoài ý muốn
+    function cancelTTS() {
+        if (speakTimeout) {
+            clearTimeout(speakTimeout);
+            speakTimeout = null;
+        }
+        if (currentUtterance) {
+            currentUtterance.onend = null;
+            currentUtterance.onerror = null;
+            currentUtterance = null;
+        }
+        try {
+            window.speechSynthesis.cancel();
+        } catch (e) {
+            console.warn("Lỗi hủy phát TTS:", e);
+        }
+    }
+
+    // --- CÒI CẢNH BÁO MP3 (file còi cảnh báo thực tế) ---
+    // Phát cho tài xế khi ngủ gật hoặc gửi SOS — không phụ thuộc audio/camera toggle
+    const driverAlertMp3 = new Audio('/audio/alert');
+    driverAlertMp3.loop = false;
+    let _mp3PlayPending = false;  // Cờ chờ play() hoàn thành (tránh AbortError khi pause() gọi ngay sau)
+    let _mp3ShouldStop = false;   // Cờ dừng còi (nếu dừng được yêu cầu trong lúc play() đang pending)
+
+    // Xử lý lỗi Audio Element bị ngắt / mạng gián đoạn
+    driverAlertMp3.onerror = (e) => {
+        console.warn('❌ Còi MP3 gặp lỗi, đã dừng:', e);
+        _mp3PlayPending = false;
+        _mp3ShouldStop = false;
+    };
+    driverAlertMp3.onstalled = () => {
+        console.warn('⚠️ Còi MP3 bị stall (mạng chậm?), đang đợi...');
+    };
+    // Khi audio phát xong một chu kỳ và không loop → reset cờ
+    driverAlertMp3.onended = () => {
+        if (!driverAlertMp3.loop) {
+            _mp3PlayPending = false;
+            _mp3ShouldStop = false;
+        }
+    };
+
+    function playDriverAlertMp3(loop = false) {
+        if (window.isSOSActive && window.sosAudioMuted) {
+            console.log("🔇 Còi SOS đang bị tắt tiếng trên HUD.");
+            return;
+        }
+        _mp3ShouldStop = false;
+        try {
+            driverAlertMp3.loop = loop;
+            driverAlertMp3.currentTime = 0;
+            _mp3PlayPending = true;
+            const playPromise = driverAlertMp3.play();
+            if (playPromise !== undefined) {
+                playPromise
+                    .then(() => {
+                        _mp3PlayPending = false;
+                        // Nếu trong lúc chờ play() có yêu cầu dừng → dừng ngay
+                        if (_mp3ShouldStop) {
+                            driverAlertMp3.pause();
+                            driverAlertMp3.currentTime = 0;
+                            _mp3ShouldStop = false;
+                        }
+                    })
+                    .catch(e => {
+                        _mp3PlayPending = false;
+                        _mp3ShouldStop = false;
+                        // AbortError xảy ra khi pause() gọi trước play() hoàn thành — bình thường
+                        if (e.name !== 'AbortError') {
+                            console.warn('Không thể phát còi MP3:', e);
+                        }
+                    });
+            }
+        } catch (e) {
+            _mp3PlayPending = false;
+            console.error('Lỗi phát còi MP3:', e);
+        }
+    }
+
+    function stopDriverAlertMp3() {
+        try {
+            if (alarmAfterSpeechTimeout) {
+                clearTimeout(alarmAfterSpeechTimeout);
+                alarmAfterSpeechTimeout = null;
+            }
+            if (_mp3PlayPending) {
+                // play() chưa hoàn thành — đặt cờ để dừng ngay khi play() resolve
+                _mp3ShouldStop = true;
+            } else {
+                driverAlertMp3.pause();
+                driverAlertMp3.currentTime = 0;
+                _mp3ShouldStop = false;
+            }
+        } catch (e) {
+            // Bỏ qua mọi lỗi khi dừng (tránh crash UI)
+            _mp3PlayPending = false;
+            _mp3ShouldStop = false;
+            console.warn('Lỗi dừng còi MP3 (bỏ qua):', e);
+        }
+    }
+
+    // Khi tab bị ẩn (người dùng chuyển tab), trình duyệt có thể tự dừng audio
+    // Khi tab hiện lại → tự động phát lại còi nếu đang ở trạng thái cần còi
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+            const needsAlarm = (lastState === 'Nguy hiem' || lastState === 'SOS' || window.isSOSActive);
+            if (needsAlarm && !_mp3ShouldStop) {
+                // Kiểm tra nếu MP3 đang bị dừng (do tab bị ẩn) thì phát lại
+                if (driverAlertMp3.paused) {
+                    playDriverAlertMp3(true);
+                }
+            }
+        }
+    });
+
+    // Hàm phát giọng nói TTS, sau khi đọc xong gọi callback (dùng để phát còi tiếp theo)
+    function speakVoiceAlert(text, onEndCallback) {
+        if (window.isSOSActive && window.sosAudioMuted) {
+            console.log("🔊 Tắt âm thanh khẩn cấp cục bộ trên HUD.");
+            if (onEndCallback) onEndCallback();
+            return;
+        }
+        if (window.globalAudioAlertsActive === false) {
+            console.log("🔊 Giọng nói cảnh báo bị tắt bởi Admin.");
+            if (onEndCallback) onEndCallback();
+            return;
+        }
+        try {
+            cancelTTS();
+            
+            if (window.speechSynthesis.paused) {
+                window.speechSynthesis.resume();
+            }
+
+            speakTimeout = setTimeout(() => {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'vi-VN';
+                utterance.rate = 1.0;
+                utterance.pitch = 1.0;
+
+                const voices = window.speechSynthesis.getVoices();
+                const viVoice = voices.find(v => v.lang.includes('vi') || v.lang.includes('VI'));
+                if (viVoice) utterance.voice = viVoice;
+
+                currentUtterance = utterance;
+
+                window.activeUtterances = window.activeUtterances || [];
+                window.activeUtterances.push(utterance);
+
+                let callbackFired = false;
+                let fallbackTimer = null;
+
+                const fireCallbackOnce = () => {
+                    if (callbackFired) return;
+                    callbackFired = true;
+                    if (fallbackTimer) {
+                        clearTimeout(fallbackTimer);
+                        fallbackTimer = null;
+                    }
+                    if (onEndCallback) onEndCallback();
+                };
+
+                // Bộ đếm giờ dự phòng: Nếu sau 4.5 giây mà giọng nói bị kẹt không hoàn thành, tự động chạy callback phát còi
+                fallbackTimer = setTimeout(() => {
+                    console.warn("⚠️ Giọng nói cảnh báo bị kẹt quá lâu (>4.5s), tự động kích hoạt còi cảnh báo dự phòng.");
+                    fireCallbackOnce();
+                }, 4500);
+
+                utterance.onend = () => {
+                    window.activeUtterances = window.activeUtterances.filter(u => u !== utterance);
+                    if (currentUtterance === utterance) {
+                        currentUtterance = null;
+                    }
+                    fireCallbackOnce();
+                };
+                utterance.onerror = (err) => {
+                    console.warn("Driver TTS error:", err);
+                    window.activeUtterances = window.activeUtterances.filter(u => u !== utterance);
+                    if (currentUtterance === utterance) {
+                        currentUtterance = null;
+                    }
+                    if (err.error === 'interrupted' || err.error === 'canceled') {
+                        console.log("🔊 TTS bị ngắt hoặc hủy, không thực hiện callback phát còi.");
+                        if (fallbackTimer) {
+                            clearTimeout(fallbackTimer);
+                            fallbackTimer = null;
+                        }
+                        return;
+                    }
+                    fireCallbackOnce();
+                };
+
+                window.speechSynthesis.speak(utterance);
+            }, 400);
+        } catch (e) {
+            console.error("SpeechSynthesis error:", e);
+            if (onEndCallback) onEndCallback();
+        }
+    }
+
+    if (typeof speechSynthesis !== 'undefined' && speechSynthesis.onvoiceschanged !== undefined) {
+        speechSynthesis.onvoiceschanged = () => { window.speechSynthesis.getVoices(); };
+    }
+
+    // Hàm kích hoạt chuỗi hiệu ứng rung màn hình và chớp đỏ toàn màn hình
+    function triggerEmergencyVisualAlert() {
+        const now = Date.now();
+        if (now - lastAlertTime < ALERT_COOLDOWN) return;
+        lastAlertTime = now;
+
+        videoBox.classList.add('shake-danger');
+        setTimeout(() => videoBox.classList.remove('shake-danger'), 2000);
+
+        const flashEl = document.getElementById('alert-flash');
+        if (flashEl) {
+            flashEl.classList.remove('active');
+            void flashEl.offsetWidth;
+            flashEl.classList.add('active');
+            setTimeout(() => flashEl.classList.remove('active'), 1600);
+        }
+
+        statusText.classList.add('badge-alert');
+        setTimeout(() => statusText.classList.remove('badge-alert'), 2500);
+    }
+
+    // Toggle camera view & pause/resume AI detection on backend
+    function setCameraState(active) {
+        cameraActive = active;
+
+        // 1. CẬP NHẬT GIAO DIỆN DOM ĐỒNG BỘ NGAY LẬP TỨC (<1ms)
+        if (cameraActive) {
+            mainFeed.classList.remove('hidden-stream');
+            cameraPlaceholder.style.display = "none";
+            // Kích hoạt lại src với timestamp để tránh lỗi cache / broken image khi chuyển đổi camera hoặc khi server vừa bật
+            mainFeed.src = "/video_feed/TX01?" + new Date().getTime();
+            toggleCameraBtn.innerHTML = '<i class="bi bi-camera-video-off"></i> Ẩn Camera';
+            toggleCameraBtn.className = "btn btn-dark opacity-75 position-absolute top-0 end-0 m-3 z-3";
+            toggleCameraBtn.disabled = false;
+            toggleCameraBtn.style.cursor = "pointer";
+            lastState = "Binh thuong";
+            
+            const audioIcon = document.getElementById('audio-status-icon');
+            const audioText = document.getElementById('audio-status-text');
+            if (audioIcon && audioText) {
+                audioIcon.className = "bi bi-volume-up text-success";
+                audioText.className = "text-success fw-bold";
+                audioText.innerText = "Đã Bật";
+            }
+        } else {
+            mainFeed.classList.add('hidden-stream');
+            cameraPlaceholder.style.display = "flex";
+
+            if (window.isSOSActive) {
+                toggleCameraBtn.innerHTML = '<i class="bi bi-lock-fill"></i> Đang Cầu Cứu (SOS)';
+                toggleCameraBtn.className = "btn btn-secondary disabled position-absolute top-0 end-0 m-3 z-3 opacity-50";
+                toggleCameraBtn.disabled = true;
+                toggleCameraBtn.style.cursor = "not-allowed";
+            } else {
+                toggleCameraBtn.innerHTML = '<i class="bi bi-camera-video"></i> Hiện Camera';
+                toggleCameraBtn.className = "btn btn-success position-absolute top-0 end-0 m-3 z-3";
+                toggleCameraBtn.disabled = false;
+                toggleCameraBtn.style.cursor = "pointer";
+            }
+            
+            if (!window.isSOSActive) {
+                stopDriverAlertMp3();
+                cancelTTS();
+            }
+            
+            if (!window.isSOSActive) {
+                lastState = "TẠM DỪNG";
+                
+                const audioIcon = document.getElementById('audio-status-icon');
+                const audioText = document.getElementById('audio-status-text');
+                if (audioIcon && audioText) {
+                    audioIcon.className = "bi bi-volume-mute text-danger";
+                    audioText.className = "text-danger fw-bold";
+                    audioText.innerText = "Đã Tắt";
+                }
+
+                videoBox.classList.remove('critical-border', 'drowsy-border', 'distracted-border');
+                videoBox.classList.remove('shake-danger');
+                alertBanner.style.display = 'none';
+                statusText.innerText = "TẠM DỪNG";
+                statusText.className = "status-badge bg-secondary text-white";
+                statusText.classList.remove('badge-alert');
+                
+                if (scoreCircleProgress) {
+                    scoreCircleProgress.style.strokeDashoffset = 364.4;
+                    const gradStart = document.getElementById('grad-start');
+                    const gradEnd = document.getElementById('grad-end');
+                    if (gradStart && gradEnd) {
+                        gradStart.setAttribute('stop-color', '#10b981');
+                        gradEnd.setAttribute('stop-color', '#3b82f6');
+                    }
+                }
+                scoreVal.className = "score-value text-secondary";
+                scoreVal.innerText = "-";
+
+                if (radarDot) {
+                    radarDot.style.left = 'calc(50% - 6px)';
+                    radarDot.style.top = 'calc(50% - 6px)';
+                    radarDot.style.backgroundColor = '#10b981';
+                    radarDot.style.boxShadow = '0 0 10px #10b981, 0 0 20px #10b981';
+                }
+                if (radarPitch) radarPitch.innerText = "0.0°";
+                if (radarYaw) radarYaw.innerText = "0.0°";
+            } else {
+                const audioIcon = document.getElementById('audio-status-icon');
+                const audioText = document.getElementById('audio-status-text');
+                if (audioIcon && audioText) {
+                    audioIcon.className = "bi bi-volume-up text-success";
+                    audioText.className = "text-success fw-bold";
+                    audioText.innerText = "Đã Bật";
+                }
+            }
+        }
+
+        // 2. Đồng bộ trạng thái mong muốn với backend bằng lệnh set rõ ràng
+        (async () => {
+            try {
+                await fetch('/api/toggle-detection', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        paused: !active
+                    })
+                });
+            } catch (e) {
+                console.error('Không thể đồng bộ trạng thái camera/AI:', e);
+            }
+        })();
+    }
+
+    // Gắn sự kiện click click camera và hồng ngoại một lần duy nhất khi load trang
+    if (toggleNightvisionBtn) {
+        toggleNightvisionBtn.addEventListener('click', () => {
+            nightVisionActive = !nightVisionActive;
+            if (nightVisionActive) {
+                videoBox.classList.add('night-vision-active');
+                toggleNightvisionBtn.innerHTML = '<i class="bi bi-eye-slash-fill"></i> HỒNG NGOẠI (BẬT)';
+                toggleNightvisionBtn.className = "btn btn-success position-absolute top-0 start-0 m-3 z-3 fw-bold";
+            } else {
+                videoBox.classList.remove('night-vision-active');
+                toggleNightvisionBtn.innerHTML = '<i class="bi bi-eye-fill"></i> HỒNG NGOẠI (TẮT)';
+                toggleNightvisionBtn.className = "btn btn-outline-success position-absolute top-0 start-0 m-3 z-3 fw-bold";
+            }
+        });
+    }
+
+    toggleCameraBtn.addEventListener('click', () => {
+        setCameraState(!cameraActive);
+    });
+
+    // Tạo tiếng bíp chẩn đoán tần số cao công nghệ (Web Audio API)
+    function playEmergencyBeep() {
+        try {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            oscillator.type = 'sine';
+            oscillator.frequency.setValueAtTime(1000, audioCtx.currentTime); // 1000Hz beep
+            gainNode.gain.setValueAtTime(0.15, audioCtx.currentTime);
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.12); // Phát trong 120ms
+        } catch (e) {
+            console.warn("Trình duyệt không hỗ trợ Web Audio API hoặc bị chặn:", e);
+        }
+    }
+
+    const testAlertBtn = document.getElementById('test-alert-btn');
+    if (testAlertBtn) {
+        testAlertBtn.addEventListener('click', () => {
+            speakVoiceAlert("Hệ thống an toàn đang thực hiện kiểm tra loa và âm thanh cảnh báo. Thiết bị hoạt động bình thường!");
+            
+            // Phát 3 tiếng bíp chẩn đoán dồn dập sau khi dứt giọng nói
+            setTimeout(() => {
+                playEmergencyBeep();
+                setTimeout(() => {
+                    playEmergencyBeep();
+                    setTimeout(() => {
+                        playEmergencyBeep();
+                    }, 300);
+                }, 300);
+            }, 4200);
+        });
+    }
+
+    // --- HỆ THỐNG PHÁT TÍN HIỆU CẦU CỨU KHẨN CẤP (SOS) ---
+    const sosBtn = document.getElementById('sos-btn');
+    if (sosBtn) {
+        sosBtn.addEventListener('click', () => {
+            const sosModalEl = document.getElementById('sosModal');
+            if (window.bootstrap && bootstrap.Modal) {
+                const modal = bootstrap.Modal.getOrCreateInstance(sosModalEl);
+                modal.show();
+            } else {
+                sosModalEl.classList.add('show');
+                sosModalEl.style.display = 'block';
+                sosModalEl.removeAttribute('aria-hidden');
+            }
+        });
+    }
+
+    function closeSOSModal() {
+        const sosModalEl = document.getElementById('sosModal');
+        if (!sosModalEl) return;
+
+        if (window.bootstrap && bootstrap.Modal) {
+            const modal = bootstrap.Modal.getOrCreateInstance(sosModalEl);
+            modal.hide();
+        }
+
+        sosModalEl.classList.remove('show');
+        sosModalEl.style.display = 'none';
+        sosModalEl.setAttribute('aria-hidden', 'true');
+        document.querySelectorAll('.modal-backdrop').forEach(el => el.remove());
+        document.body.classList.remove('modal-open');
+        document.body.style.removeProperty('overflow');
+        document.body.style.removeProperty('padding-right');
+    }
+
+    const sosModalCloseBtn = document.getElementById('sos-modal-close');
+    if (sosModalCloseBtn) {
+        sosModalCloseBtn.addEventListener('click', closeSOSModal);
+    }
+
+    document.querySelectorAll('.sos-option').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const issueType = btn.dataset.sosType;
+            if (issueType) {
+                sendSOSDistress(issueType);
+            }
+        });
+    });
+
+    function cancelSOSLocalState() {
+        // Tắt toàn bộ chuông cảnh báo và TTS lập tức
+        stopDriverAlertMp3();
+        cancelTTS();
+
+        // Ẩn Overlay
+        const sosOverlay = document.getElementById('sos-active-overlay');
+        if (sosOverlay) {
+            sosOverlay.classList.remove('d-flex');
+            sosOverlay.classList.add('d-none');
+        }
+        
+        // Reset UI viền và trạng thái
+        videoBox.classList.remove('critical-border');
+        alertBanner.style.display = 'none';
+        
+        // Reset các lớp chớp đỏ và cảnh báo bảo mật
+        const flashEl = document.getElementById('alert-flash');
+        if (flashEl) {
+            flashEl.classList.remove('active-continuous');
+        }
+        const securityCard = document.getElementById('security-card');
+        if (securityCard) {
+            securityCard.classList.remove('security-frozen');
+        }
+        
+        // Khôi phục camera về trạng thái ban đầu trước khi phát SOS
+        window.isSOSActive = false;
+        window.sosRegisteredOnServer = false;
+        window.sosAudioMuted = false; // Reset cờ tắt âm thanh
+        const muteBtn = document.getElementById('sos-mute-btn');
+        if (muteBtn) {
+            muteBtn.innerHTML = '<i class="bi bi-volume-mute-fill me-1"></i> TẮT ÂM THANH';
+            muteBtn.style.background = "linear-gradient(135deg, #f59e0b, #d97706)";
+            muteBtn.style.color = "black";
+            muteBtn.style.boxShadow = "0 0 15px rgba(245, 158, 11, 0.4)";
+        }
+        const restoreActive = window.preSOSCameraState !== undefined ? window.preSOSCameraState : true;
+        setCameraState(restoreActive);
+    }
+
+    window.sosAudioMuted = false;
+    function toggleSOSMute() {
+        window.sosAudioMuted = !window.sosAudioMuted;
+        const muteBtn = document.getElementById('sos-mute-btn');
+        if (window.sosAudioMuted) {
+            stopDriverAlertMp3();
+            cancelTTS();
+            if (muteBtn) {
+                muteBtn.innerHTML = '<i class="bi bi-volume-up-fill me-1"></i> BẬT ÂM THANH';
+                muteBtn.style.background = "linear-gradient(135deg, #10b981, #059669)";
+                muteBtn.style.color = "white";
+                muteBtn.style.boxShadow = "0 0 15px rgba(16, 185, 129, 0.4)";
+            }
+        } else {
+            if (muteBtn) {
+                muteBtn.innerHTML = '<i class="bi bi-volume-mute-fill me-1"></i> TẮT ÂM THANH';
+                muteBtn.style.background = "linear-gradient(135deg, #f59e0b, #d97706)";
+                muteBtn.style.color = "black";
+                muteBtn.style.boxShadow = "0 0 15px rgba(245, 158, 11, 0.4)";
+            }
+            if (window.isSOSActive) {
+                playDriverAlertMp3(true);
+            }
+        }
+    }
+
+    function sendSOSDistress(issueType) {
+        closeSOSModal();
+
+        // KÍCH HOẠT HIỆU ỨNG SOS TRÊN HUD TỨC THÌ (<50ms)
+        const sosOverlay = document.getElementById('sos-active-overlay');
+        const sosOverlayText = document.getElementById('sos-overlay-text');
+        if (sosOverlay && sosOverlayText) {
+            sosOverlay.classList.remove('d-none');
+            sosOverlay.classList.add('d-flex');
+            sosOverlayText.innerText = `Loại sự cố: ${issueType.toUpperCase()}`;
+        }
+        
+        videoBox.classList.add('critical-border');
+        alertBanner.style.display = 'block';
+        alertBanner.innerText = `🚨 SOS: ${issueType.toUpperCase()}`;
+        alertBanner.className = "alert-banner bg-danger pulse-sos-btn text-white";
+        
+        statusText.innerText = "CẦU CỨU (SOS)";
+        statusText.className = "status-badge bg-danger text-white pulse-sos-btn";
+        scoreVal.className = "score-value text-danger";
+        scoreVal.innerText = "SOS";
+
+        triggerEmergencyVisualAlert();
+
+        // 1. Phát còi MP3 cảnh báo lập tức (không trễ)
+        playDriverAlertMp3(true);
+
+        // 2. Đọc giọng nói cảnh báo song song đồng thời
+        speakVoiceAlert(`Đang phát tín hiệu cứu hộ khẩn cấp vì sự cố: ${issueType}.`);
+
+        // TỰ ĐỘNG NGẮT CAMERA / TẠM DỪNG AI KHI PHÁT SOS
+        window.isSOSActive = true;
+        window.sosRegisteredOnServer = false;
+        window.sosSendTime = Date.now();
+        window.preSOSCameraState = cameraActive;
+        setCameraState(false);
+
+        const lat = liveLat || 21.0285;
+        const lng = liveLng || 105.8542;
+        performSOSPost(issueType, lat, lng);
+    }
+
+    async function performSOSPost(issueType, lat, lng) {
+        try {
+            const response = await fetch('/api/send-sos', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    driver_id: driverId,
+                    issue_type: issueType,
+                    latitude: lat,
+                    longitude: lng
+                })
+            });
+            const result = await response.json();
+            if (result.status === 'success') {
+                const sosOverlayText = document.getElementById('sos-overlay-text');
+                if (sosOverlayText) {
+                    sosOverlayText.innerText = `Loại sự cố: ${issueType.toUpperCase()}`;
+                }
+            } else {
+                alert("❌ Lỗi: " + result.message);
+                cancelSOSLocalState();
+            }
+        } catch (error) {
+            console.error("Lỗi gửi SOS:", error);
+            alert("❌ Không thể kết nối tới máy chủ.");
+            cancelSOSLocalState();
+        }
+    }
+
+    async function cancelSOSDistress() {
+        try {
+            const response = await fetch('/api/cancel-sos', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    driver_id: driverId
+                })
+            });
+            const result = await response.json();
+            if (result.status === 'success') {
+                cancelSOSLocalState();
+                speakVoiceAlert("Đã hủy tín hiệu cầu cứu.");
+            } else {
+                alert("❌ Lỗi: " + result.message);
+            }
+        } catch (error) {
+            console.error("Lỗi hủy SOS:", error);
+            alert("❌ Không thể kết nối tới máy chủ.");
+        }
+    }
+
+    // Expose close/send/cancel/mute functions to global window scope for HTML click events
+    window.closeSOSModal = closeSOSModal;
+    window.sendSOSDistress = sendSOSDistress;
+    window.cancelSOSDistress = cancelSOSDistress;
+    window.toggleSOSMute = toggleSOSMute;
+
+    // --- HỆ THỐNG ĐỊNH VỊ VÀ TỰ ĐỘNG GỬI TELEMETRY GPS LIÊN TỤC ---
+    let liveLat = 21.0285;
+    let liveLng = 105.8542;
+    let lastGeocodedLat = null;
+    let lastGeocodedLng = null;
+    let lastGeocodeTime = 0;
+    let geocodeTimeout = null;
+
+    async function updateReverseGeocodedAddress(lat, lng) {
+        const now = Date.now();
+        if (lastGeocodedLat !== null && lastGeocodedLng !== null) {
+            const latDiff = Math.abs(lat - lastGeocodedLat);
+            const lngDiff = Math.abs(lng - lastGeocodedLng);
+            if (latDiff < 0.0001 && lngDiff < 0.0001) {
+                return;
+            }
+        }
+        if (now - lastGeocodeTime < 8000) {
+            if (geocodeTimeout) clearTimeout(geocodeTimeout);
+            geocodeTimeout = setTimeout(() => updateReverseGeocodedAddress(lat, lng), 8000 - (now - lastGeocodeTime));
+            return;
+        }
+        lastGeocodedLat = lat;
+        lastGeocodedLng = lng;
+        lastGeocodeTime = now;
+
+        const addressElement = document.getElementById('hud-gps-address');
+        if (!addressElement) return;
+
+        try {
+            const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=vi&zoom=18`, {
+                headers: {
+                    'User-Agent': 'AftermarketSafetyDevicesDriverHUD/1.0'
+                }
+            });
+            
+            if (response.ok) {
+                const data = await response.json();
+                if (data && data.display_name) {
+                    let address = data.display_name;
+                    if (data.address) {
+                        const addr = data.address;
+                        const parts = [];
+                        if (addr.house_number && addr.road) {
+                            parts.push(`${addr.house_number} ${addr.road}`);
+                        } else if (addr.road) {
+                            parts.push(addr.road);
+                        } else if (addr.suburb) {
+                            parts.push(addr.suburb);
+                        }
+                        if (addr.quarter || addr.suburb || addr.village || addr.town) {
+                            const val = addr.quarter || addr.suburb || addr.village || addr.town;
+                            if (!parts.includes(val)) parts.push(val);
+                        }
+                        if (addr.city_district || addr.district) {
+                            parts.push(addr.city_district || addr.district);
+                        }
+                        if (addr.city || addr.province || addr.state) {
+                            parts.push(addr.city || addr.province || addr.state);
+                        }
+                        if (parts.length > 0) {
+                            address = parts.join(', ');
+                        }
+                    }
+                    addressElement.innerHTML = `<i class="bi bi-geo-fill text-warning me-1 animate-pulse"></i> ${address}`;
+                } else {
+                    addressElement.innerHTML = `<i class="bi bi-geo-fill text-warning me-1"></i> Vị trí: ${lat.toFixed(5)}°, ${lng.toFixed(5)}°`;
+                }
+            } else {
+                addressElement.innerHTML = `<i class="bi bi-geo-fill text-warning me-1"></i> Vị trí: ${lat.toFixed(5)}°, ${lng.toFixed(5)}°`;
+            }
+        } catch (error) {
+            console.warn("Lỗi giải mã địa chỉ GPS:", error);
+            addressElement.innerHTML = `<i class="bi bi-geo-fill text-warning me-1"></i> Vị trí: ${lat.toFixed(5)}°, ${lng.toFixed(5)}°`;
+        }
+    }
+
+    async function sendTelemetryLocation(lat, lng) {
+        liveLat = lat;
+        liveLng = lng;
+        
+        const hudCoords = document.getElementById('hud-gps-coords');
+        if (hudCoords) {
+            hudCoords.innerText = `${lat.toFixed(5)}°, ${lng.toFixed(5)}°`;
+        }
+        updateReverseGeocodedAddress(lat, lng);
+        
+        try {
+            await fetch('/api/update-location', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    driver_id: driverId,
+                    latitude: lat,
+                    longitude: lng
+                })
+            });
+        } catch (error) {
+            console.warn("Lỗi gửi định vị thời gian thực:", error);
+        }
+    }
+
+    function initLiveLocationTracking() {
+        if (navigator.geolocation) {
+            const onPositionSuccess = (position) => {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+                sendTelemetryLocation(lat, lng);
+                const gpsIcon = document.getElementById('gps-status-icon');
+                if (gpsIcon) {
+                    gpsIcon.className = "bi bi-geo-alt-fill text-success animate-pulse";
+                }
+            };
+            const onPositionError = (error) => {
+                console.warn("Lỗi Geolocation API, sử dụng tọa độ mặc định:", error);
+                sendTelemetryLocation(21.0285, 105.8542);
+            };
+            navigator.geolocation.watchPosition(
+                onPositionSuccess,
+                onPositionError,
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+            );
+            setInterval(() => {
+                navigator.geolocation.getCurrentPosition(
+                    onPositionSuccess,
+                    onPositionError,
+                    { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
+                );
+            }, 10000);
+        } else {
+            console.warn("Trình duyệt không hỗ trợ Geolocation API, sử dụng tọa độ mặc định.");
+            sendTelemetryLocation(21.0285, 105.8542);
+        }
+    }
+
+    initLiveLocationTracking();
+
+    // HÀM KẾT NỐI WEBSOCKET TINH GỌN (CHỈ KHỞI TẠO LẠI WEBSOCKET KHÔNG RÀNG BUỘC STATE & LISTENERS)
+    function connectHUDWebSocket() {
+        if (wsReconnectTimer) {
+            clearTimeout(wsReconnectTimer);
+            wsReconnectTimer = null;
+        }
+
+        const ws_scheme = window.location.protocol === "https:" ? "wss" : "ws";
+        const ws_path = ws_scheme + "://" + window.location.host + "/ws/admin";
+        ws = new WebSocket(ws_path);
+
+        ws.onopen = () => {
+            wsStatus.innerText = "Trực tuyến";
+            wsStatus.className = "text-success fw-bold";
+            // Đồng bộ cấu hình AI của tài xế HUD khi WebSocket kết nối thành công, không tự ép buộc true
+            setCameraState(cameraActive);
+        };
+
+        ws.onclose = () => {
+            wsStatus.innerText = "Mất kết nối... Đang thử lại";
+            wsStatus.className = "text-danger fw-bold";
+            wsReconnectTimer = setTimeout(connectHUDWebSocket, 3000);
+        };
+
+        ws.onerror = (err) => {
+            console.error("Lỗi WebSocket HUD:", err);
+        };
+
+        ws.onmessage = (event) => {
+            const payload = JSON.parse(event.data);
+            
+            if (payload && payload.event === 'new_alert') {
+                return;
+            }
+
+            const drivers = Array.isArray(payload) ? payload : payload.drivers;
+
+            if (!drivers) return;
+            const myData = drivers.find(d => d.driver_id === driverId);
+
+            if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
+                const engineAiActive = payload.engine_ai_active;
+                const audioAlertsActive = payload.audio_alerts_active;
+                
+                const engineAiText = document.getElementById('engine-ai-status-text');
+                const engineAiIcon = document.getElementById('engine-ai-status-icon');
+                if (engineAiText && engineAiIcon) {
+                    if (engineAiActive) {
+                        engineAiText.className = "text-success fw-bold animate-pulse";
+                        engineAiText.innerText = "Hoạt động (30 FPS)";
+                        engineAiIcon.className = "bi bi-cpu text-info";
+                    } else {
+                        engineAiText.className = "text-secondary fw-bold";
+                        engineAiText.innerText = "Tạm dừng bởi Admin";
+                        engineAiIcon.className = "bi bi-cpu text-secondary";
+                    }
+                }
+                
+                const prevAudioActive = window.globalAudioAlertsActive;
+                window.globalAudioAlertsActive = audioAlertsActive;
+
+                if (prevAudioActive !== false && audioAlertsActive === false) {
+                    stopDriverAlertMp3();
+                    cancelTTS();
+                }
+                
+                const audioIcon = document.getElementById('audio-status-icon');
+                const audioText = document.getElementById('audio-status-text');
+                if (audioIcon && audioText) {
+                    if (!audioAlertsActive) {
+                        audioIcon.className = "bi bi-volume-mute-fill text-secondary";
+                        audioText.className = "text-secondary fw-bold";
+                        audioText.innerText = "Tắt bởi Admin";
+                    } else if (cameraActive) {
+                        audioIcon.className = "bi bi-volume-up text-success";
+                        audioText.className = "text-success fw-bold";
+                        audioText.innerText = "Đã Bật";
+                    } else {
+                        audioIcon.className = "bi bi-volume-mute text-danger";
+                        audioText.className = "text-danger fw-bold";
+                        audioText.innerText = "Đã Tắt";
+                    }
+                }
+            }
+
+            if (myData) {
+                if (window.isSOSActive && !window.sosRegisteredOnServer) {
+                    if (myData.state === 'SOS') {
+                        window.sosRegisteredOnServer = true;
+                    } else {
+                        console.log("⏳ Đang đợi server xác nhận trạng thái SOS, bỏ qua cập nhật từ WebSocket.");
+                        return;
+                    }
+                }
+
+                if (!cameraActive && !window.isSOSActive) {
+                    scoreVal.innerText = "-";
+                    if (scoreCircleProgress) {
+                        scoreCircleProgress.style.strokeDashoffset = 364.4;
+                    }
+                    statusText.innerText = "TẠM DỪNG";
+                    statusText.className = "status-badge bg-secondary text-white";
+                    statusText.classList.remove('badge-alert');
+                    
+                    videoBox.classList.remove('critical-border', 'drowsy-border', 'distracted-border', 'shake-danger');
+                    alertBanner.style.display = 'none';
+                    
+                    if (radarDot) {
+                        radarDot.style.left = 'calc(50% - 6px)';
+                        radarDot.style.top = 'calc(50% - 6px)';
+                        radarDot.style.backgroundColor = '#10b981';
+                        radarDot.style.boxShadow = '0 0 10px #10b981, 0 0 20px #10b981';
+                    }
+                    if (radarPitch) radarPitch.innerText = "0.0°";
+                    if (radarYaw) radarYaw.innerText = "0.0°";
+                    
+                    lastState = "TẠM DỪNG";
+                    return;
+                }
+
+
+                const score = myData.score || 0;
+                
+                if (myData.state === 'SOS') {
+                    scoreVal.innerText = "SOS";
+                    scoreVal.className = "score-value text-danger";
+                } else {
+                    scoreVal.innerText = score;
+                }
+                
+                if (scoreCircleProgress) {
+                    const circumference = 364.4;
+                    const offset = circumference - (score / 100) * circumference;
+                    scoreCircleProgress.style.strokeDashoffset = offset;
+                    
+                    const gradStart = document.getElementById('grad-start');
+                    const gradEnd = document.getElementById('grad-end');
+                    if (gradStart && gradEnd) {
+                        if (myData.state === 'SOS') {
+                            gradStart.setAttribute('stop-color', '#ff0033');
+                            gradEnd.setAttribute('stop-color', '#ef4444');
+                            scoreCircleProgress.style.filter = 'drop-shadow(0 0 8px rgba(239, 68, 68, 0.7))';
+                        } else if (myData.state === 'Nguy hiem') {
+                            gradStart.setAttribute('stop-color', '#ef4444');
+                            gradEnd.setAttribute('stop-color', '#b91c1c');
+                            scoreCircleProgress.style.filter = 'drop-shadow(0 0 6px rgba(239, 68, 68, 0.6))';
+                        } else if (myData.state === 'Buon ngu') {
+                            gradStart.setAttribute('stop-color', '#f59e0b');
+                            gradEnd.setAttribute('stop-color', '#d97706');
+                            scoreCircleProgress.style.filter = 'drop-shadow(0 0 6px rgba(245, 158, 11, 0.6))';
+                        } else if (myData.state === 'Mat tap trung') {
+                            gradStart.setAttribute('stop-color', '#eab308');
+                            gradEnd.setAttribute('stop-color', '#ca8a04');
+                            scoreCircleProgress.style.filter = 'drop-shadow(0 0 6px rgba(234, 179, 8, 0.6))';
+                        } else {
+                            gradStart.setAttribute('stop-color', '#10b981');
+                            gradEnd.setAttribute('stop-color', '#3b82f6');
+                            scoreCircleProgress.style.filter = 'drop-shadow(0 0 6px rgba(16, 185, 129, 0.4))';
+                        }
+                    }
+                }
+                
+                if (radarDot && myData.pitch !== undefined && myData.yaw !== undefined) {
+                    const maxPitch = 30;
+                    const maxYaw = 45;
+                    
+                    let pitchVal = Math.max(-maxPitch, Math.min(maxPitch, myData.pitch));
+                    let yawVal = Math.max(-maxYaw, Math.min(maxYaw, myData.yaw));
+                    
+                    let offsetX = (yawVal / maxYaw) * 50;
+                    let offsetY = (pitchVal / maxPitch) * 50;
+                    
+                    radarDot.style.left = `calc(50% - 6px + ${offsetX}%)`;
+                    radarDot.style.top = `calc(50% - 6px + ${offsetY}%)`;
+                    
+                    if (radarPitch) radarPitch.innerText = `${myData.pitch.toFixed(1)}°`;
+                    if (radarYaw) radarYaw.innerText = `${myData.yaw.toFixed(1)}°`;
+                    
+                    if (myData.state === 'SOS' || myData.state === 'Nguy hiem') {
+                        radarDot.style.backgroundColor = '#ef4444';
+                        radarDot.style.boxShadow = '0 0 10px #ef4444, 0 0 20px #ef4444';
+                    } else if (myData.state === 'Buon ngu' || myData.state === 'Mat tap trung') {
+                        radarDot.style.backgroundColor = '#f59e0b';
+                        radarDot.style.boxShadow = '0 0 10px #f59e0b, 0 0 20px #f59e0b';
+                    } else {
+                        radarDot.style.backgroundColor = '#10b981';
+                        radarDot.style.boxShadow = '0 0 10px #10b981, 0 0 20px #10b981';
+                    }
+                }
+
+                if (myData.state !== lastState) {
+                    stopDriverAlertMp3();
+
+                    if (myData.state === 'SOS') {
+                        console.log("🚨 SOS (server): Nhận trạng thái SOS từ server.");
+                        playDriverAlertMp3(true);
+                        
+                        if (lastState !== 'SOS' && !window.isSOSActive) {
+                            window.preSOSCameraState = cameraActive;
+                            window.isSOSActive = true;
+                            window.sosRegisteredOnServer = true;
+                            setCameraState(false);
+                        }
+
+                    } else if (lastState === 'SOS') {
+                        // Gọi giải phóng trạng thái SOS sạch sẽ
+                        cancelSOSLocalState();
+
+                    } else if (!cameraActive) {
+                        console.log(`📵 Camera đang tắt — bỏ qua cảnh báo: ${myData.state}`);
+
+                    } else if (myData.state === 'Nguy hiem') {
+                        speakVoiceAlert(
+                            "Nguy hiểm! Phát hiện ngủ gật. Hãy dừng xe nghỉ ngơi ngay lập tức!",
+                            () => {
+                                if (lastState === 'Nguy hiem') {
+                                    playDriverAlertMp3(true);
+                                }
+                            }
+                        );
+
+                    } else if (myData.state === 'Buon ngu') {
+                        speakVoiceAlert("Cảnh báo buồn ngủ. Bạn hãy tập trung lái xe.");
+
+                    } else if (myData.state === 'Mat tap trung') {
+                        speakVoiceAlert("Chú ý nhìn đường phía trước!");
+                    }
+
+                    lastState = myData.state;
+                }
+
+                videoBox.classList.remove('critical-border', 'drowsy-border', 'distracted-border');
+
+                const sosOverlay = document.getElementById('sos-active-overlay');
+                const sosOverlayText = document.getElementById('sos-overlay-text');
+
+                if (myData.state === 'SOS') {
+                    videoBox.classList.add('critical-border');
+                    alertBanner.style.display = 'block';
+                    alertBanner.innerText = `🚨 SOS: ${myData.sos_type ? myData.sos_type.toUpperCase() : 'CẦU CỨU KHẨN CẤP'}`;
+                    alertBanner.className = "alert-banner bg-danger pulse-sos-btn text-white";
+                    
+                    statusText.innerText = "CẦU CỨU (SOS)";
+                    statusText.className = "status-badge bg-danger text-white pulse-sos-btn";
+                    scoreVal.className = "score-value text-danger";
+
+                    if (sosOverlay && sosOverlayText) {
+                        sosOverlay.classList.remove('d-none');
+                        sosOverlay.classList.add('d-flex');
+                        sosOverlayText.innerText = `Loại sự cố: ${myData.sos_type || 'Khẩn cấp'}`;
+                    }
+
+                    triggerEmergencyVisualAlert();
+
+                } else {
+                    if (sosOverlay) {
+                        sosOverlay.classList.remove('d-flex');
+                        sosOverlay.classList.add('d-none');
+                    }
+
+                    // NẾU ĐANG PHÁT SOS TRÊN HUD MÀ SERVER ĐÃ HỦY SOS -> LẬP TỨC GIẢI PHÓNG HUD
+                    if (window.isSOSActive) {
+                        cancelSOSLocalState();
+                    }
+
+                    if (myData.state === 'Nguy hiem') {
+                        videoBox.classList.add('critical-border');
+                        alertBanner.style.display = 'block';
+                        alertBanner.innerText = "⚠ NGUY HIỂM: TỈNH DẬY NGAY!";
+                        alertBanner.className = "alert-banner bg-danger";
+                        
+                        statusText.innerText = "NGUY HIỂM";
+                        statusText.className = "status-badge bg-danger text-white";
+                        scoreVal.className = "score-value text-danger";
+
+                        triggerEmergencyVisualAlert();
+
+                    } else if (myData.state === 'Buon ngu') {
+                        videoBox.classList.add('drowsy-border');
+                        alertBanner.style.display = 'block';
+                        alertBanner.innerText = "⚠ BẠN ĐANG BUỒN NGỦ!";
+                        alertBanner.className = "alert-banner bg-warning text-dark";
+                        
+                        statusText.innerText = "BUỒN NGỦ";
+                        statusText.className = "status-badge bg-warning text-dark";
+                        scoreVal.className = "score-value text-warning";
+
+                    } else if (myData.state === 'Mat tap trung') {
+                        videoBox.classList.add('distracted-border');
+                        alertBanner.style.display = 'block';
+                        alertBanner.innerText = "⚠ HÃY NHÌN THẲNG!";
+                        alertBanner.className = "alert-banner bg-warning text-dark";
+                        
+                        statusText.innerText = "MẤT TẬP TRUNG";
+                        statusText.className = "status-badge bg-warning text-dark";
+                        scoreVal.className = "score-value text-warning";
+
+                    } else {
+                        alertBanner.style.display = 'none';
+                        
+                        statusText.innerText = "BÌNH THƯỜNG";
+                        statusText.className = "status-badge bg-success text-white";
+                        scoreVal.className = "score-value text-success";
+
+                        // Đảm bảo tắt chuông cảnh báo và tiếng còi lập tức khi về trạng thái BÌNH THƯỜNG (Admin đã giải quyết SOS)
+                        stopDriverAlertMp3();
+                        cancelTTS();
+                        
+                        // Nếu màn hình xác thực đang bị đóng băng (do sai PIN 3 lần) → tự động mở khóa khi admin giải quyết
+                        const frozenCard = document.getElementById('security-card');
+                        const frozenFlash = document.getElementById('alert-flash');
+                        const isFrozen = frozenCard && frozenCard.classList.contains('security-frozen');
+                        if (isFrozen) {
+                            console.log("🔓 [state=BinhThuong] Phát hiện màn hình đóng băng → tự động reset...");
+                            
+                            // Bỏ đóng băng và chớp đỏ
+                            frozenCard.classList.remove('security-frozen');
+                            if (frozenFlash) frozenFlash.classList.remove('active-continuous');
+                            
+                            // Reset nút PIN
+                            const btnPinSubmit = document.getElementById('btnSecurityPinSubmit');
+                            if (btnPinSubmit) {
+                                btnPinSubmit.disabled = false;
+                                btnPinSubmit.classList.remove('btn-danger');
+                                btnPinSubmit.classList.add('btn-primary');
+                                btnPinSubmit.innerHTML = '<i class="bi bi-unlock-fill me-1"></i>XÁC THỰC MÃ PIN';
+                            }
+                            
+                            // Xóa ô PIN
+                            ['pin1','pin2','pin3','pin4'].forEach(id => {
+                                const el = document.getElementById(id);
+                                if (el) el.value = '';
+                            });
+                            
+                            // Reset thông báo
+                            const pinAlertBox = document.getElementById('security-pin-alert');
+                            if (pinAlertBox) {
+                                pinAlertBox.innerText = "✅ Admin đã giải quyết. Vui lòng xác thực lại.";
+                                pinAlertBox.className = "alert alert-info py-2 w-100 text-center";
+                            }
+                            
+                            // Quay lại Face ID
+                            const secFaceSection = document.getElementById('security-face-section');
+                            const secPinSection = document.getElementById('security-pin-section');
+                            if (secFaceSection) secFaceSection.classList.remove('d-none');
+                            if (secPinSection) secPinSection.classList.add('d-none');
+                            
+                            const secInstruction = document.getElementById('security-instruction');
+                            if (secInstruction) secInstruction.innerText = "Admin đã mở khóa. Vui lòng xác thực khuôn mặt.";
+                            
+                            // Khởi động lại Face ID sau 1.5 giây
+                            setTimeout(() => { startSecurityAuth(); }, 1500);
+                        }
+                    }
+
+                }
+            }
+        };
+    }
+    // Camera index cố định tại Index 2 (đã thiết lập trong config.py)
+    // Dropdown chọn camera đã được gỡ bỏ khỏi giao diện
+
+    // ===== HỆ THỐNG XÁC THỰC BẢO MẬT FACE ID & PIN CODE (HUD OVERLAY) =====
+    let securityStream = null;
+    let securityIntervalId = null;
+    let securityPinAttempts = 0;
+    let securityFaceFailAttempts = 0; // Số lần quét khuôn mặt thất bại
+    let securityRotation = 0; // Góc xoay: 0, 90, 180, 270
+    let securityDevices = [];
+    let currentSecurityDeviceIndex = 0;
+    let isScanningFace = false; // Khóa luồng gửi request quét khuôn mặt
+
+    function rotateSecurityCamera() {
+        securityRotation = (securityRotation + 90) % 360;
+        const video = document.getElementById('security-video');
+        if (video) {
+            video.style.transform = `scaleX(-1) rotate(${securityRotation}deg)`;
+        }
+        console.log("🔄 Đã xoay camera xác thực sang:", securityRotation, "độ");
+    }
+
+    async function faceScanningLoop() {
+        if (securityStream) {
+            await scanAndVerifyFace();
+            if (securityStream) {
+                securityIntervalId = setTimeout(faceScanningLoop, 5000); // Giãn cách 5 giây giữa các lần quét để tài xế kịp điều chỉnh góc nhìn
+            }
+        }
+    }
+
+    async function startSecurityCameraStreamWithIndex(idx) {
+        const video = document.getElementById('security-video');
+        const statusElement = document.getElementById('security-face-status');
+        
+        // Stop current stream if active
+        if (securityStream) {
+            securityStream.getTracks().forEach(track => track.stop());
+            securityStream = null;
+        }
+        
+        // Clear active scanning interval
+        if (securityIntervalId) {
+            clearTimeout(securityIntervalId);
+            securityIntervalId = null;
+        }
+
+        try {
+            let constraints = {
+                video: { width: 320, height: 240 }
+            };
+
+            if (securityDevices.length > 0) {
+                let targetDevice = securityDevices[idx];
+                if (!targetDevice) {
+                    targetDevice = securityDevices[0];
+                    currentSecurityDeviceIndex = 0;
+                } else {
+                    currentSecurityDeviceIndex = idx;
+                }
+                constraints.video.deviceId = { exact: targetDevice.deviceId };
+                console.log(`🎥 Khởi động camera xác thực Face ID: ${targetDevice.label || 'Camera ' + currentSecurityDeviceIndex}`);
+            }
+
+            // Reset rotation when camera changes
+            securityRotation = 0;
+
+            securityStream = await navigator.mediaDevices.getUserMedia(constraints);
+            video.srcObject = securityStream;
+            video.play();
+            video.style.transform = `scaleX(-1)`;
+            
+            let deviceLabel = securityDevices[currentSecurityDeviceIndex] ? (securityDevices[currentSecurityDeviceIndex].label || `Camera ${currentSecurityDeviceIndex}`) : "Default Camera";
+            statusElement.innerText = `Đang quét Face ID [${deviceLabel}]...`;
+            statusElement.className = "badge bg-info mb-4 py-2 w-100";
+            
+            // Bắt đầu chu kỳ quét gửi ảnh xác thực Face ID đệ quy liên tục
+            faceScanningLoop();
+            
+            // Đã lược bỏ việc gọi API đồng bộ camera ở đây để tránh xung đột phần cứng (Hardware Conflict) khi đang khóa.
+            // Việc đồng bộ camera sẽ được thực hiện an toàn ngay khi mở khóa thành công trong unlockSystemSuccessfully().
+        } catch (error) {
+            console.error(`Lỗi khởi tạo camera tại index ${idx}:`, error);
+            statusElement.innerText = `Lỗi khởi động camera index ${idx}.`;
+            statusElement.className = "badge bg-danger mb-4 py-2 w-100";
+        }
+    }
+
+    // Tự động khởi chạy camera và xác thực Face ID liên tục khi tải trang
+    async function startSecurityAuth() {
+        const statusElement = document.getElementById('security-face-status');
+        
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            statusElement.innerText = "Chặn truy cập camera (HTTPS/Localhost)";
+            statusElement.className = "badge bg-danger mb-4 py-2 w-100";
+            return;
+        }
+
+        try {
+            // Xin quyền camera trước để trình duyệt cho phép liệt kê đầy đủ nhãn thiết bị
+            const tempStream = await navigator.mediaDevices.getUserMedia({ video: true });
+            tempStream.getTracks().forEach(track => track.stop());
+            
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            securityDevices = devices.filter(device => device.kind === 'videoinput');
+            console.log("🔍 Tìm thấy các thiết bị camera:", securityDevices);
+
+            // Tự động tìm Webcam ngoài trong danh sách thiết bị của trình duyệt
+            let camIndex = 0;
+            if (securityDevices.length > 1) {
+                // Ưu tiên các thiết bị có tên chứa từ khóa webcam/usb/external/camera 2
+                const foundIdx = securityDevices.findIndex(d => 
+                    d.label && (d.label.toLowerCase().includes('webcam') || 
+                               d.label.toLowerCase().includes('usb') || 
+                               d.label.toLowerCase().includes('external') ||
+                               d.label.toLowerCase().includes('camera 2') ||
+                               d.label.toLowerCase().includes('uvc') ||
+                               d.label.toLowerCase().includes('general'))
+                );
+                if (foundIdx !== -1) {
+                    camIndex = foundIdx;
+                } else {
+                    // Nếu không tìm thấy label phù hợp, lấy camera thứ 2 trở đi (mặc định camera cuối cùng)
+                    camIndex = securityDevices.length - 1;
+                }
+            }
+
+            console.log("🎯 Face ID chọn camera theo cấu hình index:", camIndex);
+            
+            currentSecurityDeviceIndex = camIndex;
+            if (currentSecurityDeviceIndex >= securityDevices.length) {
+                currentSecurityDeviceIndex = 0;
+            }
+
+            await startSecurityCameraStreamWithIndex(currentSecurityDeviceIndex);
+        } catch (error) {
+            console.error("Lỗi khởi tạo danh sách thiết bị camera:", error);
+            statusElement.innerText = "Không thể khởi động camera xác thực.";
+            statusElement.className = "badge bg-danger mb-4 py-2 w-100";
+        }
+    }
+
+    // Camera index đã được sửa cứng ở index 2 (Webcam) nên đã loại bỏ các nút và hàm chuyển đổi động.
+
+    async function scanAndVerifyFace() {
+        if (isScanningFace) return;
+
+        const video = document.getElementById('security-video');
+        const statusElement = document.getElementById('security-face-status');
+        if (!securityStream || video.paused || video.ended) return;
+
+        try {
+            isScanningFace = true; // Khóa luồng
+            const canvas = document.createElement('canvas');
+            const vWidth = video.videoWidth || 320;
+            const vHeight = video.videoHeight || 240;
+            
+            // Xoay canvas theo cấu hình góc xoay camera để ảnh gửi đi đứng thẳng
+            if (securityRotation === 90 || securityRotation === 270) {
+                canvas.width = vHeight;
+                canvas.height = vWidth;
+            } else {
+                canvas.width = vWidth;
+                canvas.height = vHeight;
+            }
+            
+            const ctx = canvas.getContext('2d');
+            
+            // Di chuyển tâm và xoay context
+            if (securityRotation === 90) {
+                ctx.translate(canvas.width, 0);
+                ctx.rotate(90 * Math.PI / 180);
+            } else if (securityRotation === 180) {
+                ctx.translate(canvas.width, canvas.height);
+                ctx.rotate(180 * Math.PI / 180);
+            } else if (securityRotation === 270) {
+                ctx.translate(0, canvas.height);
+                ctx.rotate(270 * Math.PI / 180);
+            }
+            
+            ctx.drawImage(video, 0, 0, vWidth, vHeight);
+            
+            const base64Data = canvas.toDataURL('image/jpeg', 0.8);
+            
+            statusElement.innerText = "Đang kiểm chứng Face ID...";
+            statusElement.className = "badge bg-warning text-dark mb-4 py-2 w-100";
+ 
+            const response = await fetch('/api/auth/face', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ image: base64Data })
+            });
+            
+            const result = await response.json();
+            if (result.status === 'success') {
+                statusElement.innerText = `Chào tài xế: ${result.driver_id}! Đang mở khóa...`;
+                statusElement.className = "badge bg-success mb-4 py-2 w-100";
+                
+                // Mở khóa thành công
+                setTimeout(() => {
+                    unlockSystemSuccessfully();
+                }, 1000);
+            } else {
+                // Chỉ tính là một lần quét sai nếu thực sự phát hiện khuôn mặt nhưng không khớp
+                const isNoFace = result.message && result.message.toLowerCase().includes("không tìm thấy khuôn mặt");
+                if (!isNoFace) {
+                    securityFaceFailAttempts++;
+                }
+                
+                if (securityFaceFailAttempts >= 3) { // Giới hạn 3 lần quét sai
+                    // Dừng camera quét Face ID
+                    if (securityIntervalId) {
+                        clearTimeout(securityIntervalId);
+                        securityIntervalId = null;
+                    }
+                    if (securityStream) {
+                        securityStream.getTracks().forEach(track => track.stop());
+                        securityStream = null;
+                    }
+                    
+                    // Ẩn Face ID Section, hiện PIN Section
+                    document.getElementById('security-face-section').classList.add('d-none');
+                    document.getElementById('security-pin-section').classList.remove('d-none');
+                    document.getElementById('security-instruction').innerText = "Vượt quá số lần quét Face ID. Vui lòng nhập mã PIN bảo mật để truy cập.";
+                    console.log("🔒 Quét Face ID thất bại 5 lần. Đang khóa camera và hiển thị PIN Pad.");
+                } else {
+                    statusElement.innerText = `${result.message || 'Không khớp Face ID'} (Lần ${securityFaceFailAttempts}/3). Vui lòng thử lại.`;
+                    statusElement.className = "badge bg-danger mb-4 py-2 w-100";
+                }
+            }
+        } catch (e) {
+            console.error("Lỗi xác thực Face ID:", e);
+            statusElement.innerText = "Lỗi JS: " + e.message;
+            statusElement.className = "badge bg-danger mb-4 py-2 w-100";
+        } finally {
+            isScanningFace = false; // Giải phóng khóa
+        }
+    }
+
+    async function unlockSystemSuccessfully() {
+        securityFaceFailAttempts = 0; // Reset số lần quét thất bại
+        // Dừng camera trình duyệt và dọn dẹp interval
+        if (securityIntervalId) {
+            clearTimeout(securityIntervalId);
+            securityIntervalId = null;
+        }
+        if (securityStream) {
+            securityStream.getTracks().forEach(track => track.stop());
+            securityStream = null;
+        }
+        
+        // Ẩn overlay
+        const overlay = document.getElementById('security-overlay');
+        if (overlay) {
+            overlay.classList.add('d-none');
+        }
+        
+        // Reset các lớp chớp đỏ và cảnh báo bảo mật
+        const flashEl = document.getElementById('alert-flash');
+        if (flashEl) {
+            flashEl.classList.remove('active-continuous');
+        }
+        const securityCard = document.getElementById('security-card');
+        if (securityCard) {
+            securityCard.classList.remove('security-frozen');
+        }
+        
+        
+        
+        // Kích hoạt còi beep mở khóa hoặc thông báo giọng nói
+        speakVoiceAlert("Xác thực tài xế thành công. Chúc bạn lái xe an toàn.");
+        console.log("🔓 HỆ THỐNG ĐÃ ĐƯỢC MỞ KHÓA THÀNH CÔNG!");
+        
+        // Đảm bảo camera HUD ở trạng thái đóng sau khi xác thực
+        if (cameraActive) {
+            setCameraState(false);
+        }
+    }
+
+    function movePinFocus(input, nextId, prevId) {
+        if (input.value.length === 1 && nextId) {
+            document.getElementById(nextId).focus();
+        } else if (input.value.length === 0 && prevId) {
+            document.getElementById(prevId).focus();
+        }
+    }
+
+    async function submitSecurityPin(event) {
+        event.preventDefault();
+        
+        const pin1 = document.getElementById('pin1').value;
+        const pin2 = document.getElementById('pin2').value;
+        const pin3 = document.getElementById('pin3').value;
+        const pin4 = document.getElementById('pin4').value;
+        const pin = pin1 + pin2 + pin3 + pin4;
+        
+        const alertBox = document.getElementById('security-pin-alert');
+        const btnSubmit = document.getElementById('btnSecurityPinSubmit');
+        
+        if (pin.length !== 4) {
+            alertBox.innerText = "Vui lòng nhập đủ 4 chữ số.";
+            alertBox.classList.remove('d-none');
+            return;
+        }
+
+        alertBox.classList.add('d-none');
+        btnSubmit.disabled = true;
+        btnSubmit.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> ĐANG KIỂM TRA...';
+
+        try {
+            const response = await fetch('/api/auth/pin', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    driver_id: "TX01", // Mặc định tài xế của xe này là TX01
+                    pin: pin
+                })
+            });
+            
+            const result = await response.json();
+            if (result.status === 'success') {
+                alertBox.classList.add('d-none');
+                unlockSystemSuccessfully();
+            } else {
+                securityPinAttempts = 3 - result.attempts_left;
+                if (result.attempts_left <= 0) {
+                    alertBox.innerText = "Mật khẩu sai quá 3 lần! BÁO ĐỘNG SOS KHẨN CẤP KHỞI CHẠY.";
+                    alertBox.classList.remove('d-none');
+                    
+                    // Kích hoạt còi báo động khẩn cấp & gửi SOS
+                    sendSOSDistress("Đe dọa an ninh");
+                    
+                    // Kích hoạt chớp đỏ toàn màn hình (vượt qua z-index 99999)
+                    const flashEl = document.getElementById('alert-flash');
+                    if (flashEl) {
+                        flashEl.classList.add('active-continuous');
+                    }
+                    
+                    // Rung và chớp đỏ viền của card khóa bảo mật
+                    const securityCard = document.getElementById('security-card');
+                    if (securityCard) {
+                        securityCard.classList.add('security-frozen');
+                    }
+                    
+                    // Ẩn nút gửi mã PIN để tránh nhập tiếp
+                    btnSubmit.classList.add('btn-danger');
+                    btnSubmit.innerText = "BÁO ĐỘNG ĐÃ KHỞI CHẠY - HỆ THỐNG ĐÓNG BĂNG";
+                } else {
+                    alertBox.innerText = `Mã PIN sai! Bạn còn ${result.attempts_left} lần thử.`;
+                    alertBox.classList.remove('d-none');
+                    btnSubmit.disabled = false;
+                    btnSubmit.innerHTML = '<i class="bi bi-unlock-fill me-1"></i>XÁC THỰC MÃ PIN';
+                    
+                    // Reset inputs
+                    document.getElementById('pin1').value = '';
+                    document.getElementById('pin2').value = '';
+                    document.getElementById('pin3').value = '';
+                    document.getElementById('pin4').value = '';
+                    document.getElementById('pin1').focus();
+                }
+            }
+        } catch (error) {
+            console.error("Lỗi xác thực PIN:", error);
+            alertBox.innerText = "Không thể kết nối đến máy chủ để xác thực.";
+            alertBox.classList.remove('d-none');
+            btnSubmit.disabled = false;
+            btnSubmit.innerHTML = '<i class="bi bi-unlock-fill me-1"></i>XÁC THỰC MÃ PIN';
+        }
+    }
+
+    // Tự động khởi chạy an ninh khi tải trang HUD
+    document.addEventListener('DOMContentLoaded', () => {
+        const bypassAuth = {{ 'true' if bypass_auth else 'false' }};
+        if (bypassAuth) {
+            console.log("🔓 Bỏ qua xác thực bảo mật theo cấu hình hệ thống.");
+            unlockSystemSuccessfully();
+            return;
+        }
+        // Tự động kích hoạt luồng camera & quét Face ID sau 1 giây
+        setTimeout(() => {
+            startSecurityAuth();
+        }, 1000);
+    });
+
+    // Khởi tạo các bộ điều khiển và WebSocket
+    connectHUDWebSocket();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

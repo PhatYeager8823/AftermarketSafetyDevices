@@ -1,0 +1,30 @@
+.env
+*.log
+__pycache__/
+*.py[cod]
+drowsy_env/
+.venv/
+venv/
+*.db
+.pytest_cache/
+.mypy_cache/
+dist/
+build/
+
+# Qdrant vector database (large binary data)
+qdrant_faces_db/
+
+# ML model weights (large files)
+*.pt
+*.pth
+*.onnx
+
+# User-specific config
+src/user_config.json
+
+# Log files
+src/*.log
+*.log
+
+# ngrok binary
+ngrok.exe

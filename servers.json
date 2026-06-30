@@ -1,0 +1,13 @@
+{
+    "Servers": {
+        "1": {
+            "Name": "Drowsiness_Project",
+            "Group": "Servers",
+            "Host": "db",
+            "Port": 5432,
+            "MaintenanceDB": "drowsiness_db",
+            "Username": "postgres",
+            "SSLMode": "prefer"
+        }
+    }
+}
