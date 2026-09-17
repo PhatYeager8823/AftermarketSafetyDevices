@@ -1,0 +1,3 @@
+{
+    "python.defaultInterpreterPath": "${workspaceFolder}/drowsy_env/Scripts/python.exe"
+}
