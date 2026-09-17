@@ -158,7 +158,7 @@ DEBUG_MODE = False              # True để in debug info
 SHOW_FPS = True                 # Hiển thị FPS trên video
 
 # ===================================================================
-# 15. DATABASE & CLOUD CONFIGURATION (FastAPI Refactor)
+# 15. DATABASE & CLOUD CONFIGURATION
 # ===================================================================
 # PostgreSQL Connection (Dùng asyncpg cho FastAPI)
 # Có thể override bằng biến môi trường DB_URL khi triển khai.

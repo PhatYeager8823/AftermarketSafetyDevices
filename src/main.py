@@ -75,7 +75,7 @@ def calculate_ear(landmarks, eye_indices, w, h):
 
 
 # ===================================================================
-# --- CLASS COMPONENT REFACTORING ---
+# --- CÁC LỚP XỬ LÝ (CLASS COMPONENTS) ---
 # ===================================================================
 
 class DrowsinessDetector:
@@ -882,10 +882,6 @@ def ai_processing_worker():
                 del face_roi
             
             # Python automatically handles reference counting. Explicit gc.collect() triggers a blocking 
-            # stop-the-world garbage collection cycle every 60 frames which causes stuttering in the video feed.
-            # if frame_count % 60 == 0:
-            #     gc.collect()
-            
             time.sleep(0.01)
 
 # ===================================================================
@@ -893,7 +889,7 @@ def ai_processing_worker():
 # ===================================================================
 async def generate_video(driver_id: str = "TX01"):
     if driver_id != "TX01":
-        # FIX BUG-07: Thêm xử lý GeneratorExit để tránh zombie coroutine khi client đóng kết nối
+        # Xử lý GeneratorExit để giải phóng tài nguyên khi client đóng kết nối
         try:
             while True:
                 mock_frame = np.zeros((360, 640, 3), dtype=np.uint8)
@@ -980,11 +976,11 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"❌ Lỗi đồng bộ tài xế từ CSDL: {e}")
     
-    # --- WARM-UP MODELS TO PREVENT FIRST-RUN FREEZE ---
+    # --- KHỞI ĐỘNG ẤM CÁC MÔ HÌNH (WARM-UP) ---
     logger.info("🔥 Đang khởi động ấm (warm-up) mô hình YOLO và MediaPipe...")
     try:
         dummy_frame = np.zeros((256, 256, 3), dtype=np.uint8)
-        # Warm up YOLO
+        # Khởi động ấm YOLO
         try:
             _ = model(dummy_frame, conf=YOLO_CONF_THRESHOLD, imgsz=YOLO_IMG_SIZE, verbose=False, device=DEVICE)
         except Exception as yolo_warm_err:
@@ -996,11 +992,11 @@ async def lifespan(app: FastAPI):
             else:
                 raise yolo_warm_err
                 
-        # Warm up MediaPipe
+        # Khởi động ấm MediaPipe
         dummy_rgb = cv2.cvtColor(dummy_frame, cv2.COLOR_BGR2RGB)
         _ = face_mesh.process(dummy_rgb)
         
-        # Clear CUDA cache to reclaim memory
+        # Giải phóng bộ nhớ đệm CUDA
         if DEVICE == 'cuda':
             import torch
             torch.cuda.empty_cache()
@@ -1098,7 +1094,7 @@ templates = Jinja2Templates(directory="templates")
 async def get_driver_dashboard(request: Request):
     global is_system_unlocked, failed_pin_attempts
     import config
-    is_system_unlocked = config.BYPASS_AUTH  # Reset lock state or keep unlocked if bypass is enabled
+    is_system_unlocked = config.BYPASS_AUTH  # Khởi tạo trạng thái mở khóa theo cấu hình
     failed_pin_attempts = 0
     logger.info(f"🔒 Trạng thái hệ thống: {'MỞ KHÓA' if is_system_unlocked else 'KHÓA'} khi tải lại trang HUD.")
     return templates.TemplateResponse(request=request, name="index.html", context={"request": request, "bypass_auth": config.BYPASS_AUTH})
@@ -1153,7 +1149,7 @@ async def resolve_alert(data: dict):
         await session.execute(q)
         await session.commit()
         
-        # Reset driver state to Binh thuong when resolved
+        # Đặt lại trạng thái tài xế về Bình thường khi đã giải quyết
         result = await session.execute(select(database.AlertLog).where(database.AlertLog.id == alert_id))
         log_entry = result.scalar_one_or_none()
         if log_entry:
@@ -1311,7 +1307,7 @@ async def add_driver(req: AddDriverRequest):
         if driver_id in current_fleet_states:
             return {"status": "error", "message": f"Mã tài xế {driver_id} đã tồn tại trong hệ thống."}
             
-    # [ATOMIC OPERATION] Phân tích Face ID bằng DeepFace MTCNN + FaceNet512 TRƯỚC KHI lưu vào SQL
+    # Phân tích Face ID bằng DeepFace MTCNN + FaceNet512 trước khi lưu vào CSDL
     embedding = None
     face_image_url = None
     if image_base64:
@@ -1759,7 +1755,7 @@ async def clear_logs():
         # 2. Xóa toàn bộ bản ghi trong CSDL
         await session.execute(delete(database.AlertLog))
         
-        # BỔ SUNG: Tự động reset ID về 1 tùy theo loại Database đang chạy
+        # Tự động reset ID về 1 tùy theo loại Database đang chạy
         try:
             dialect_name = database.engine.dialect.name
             if dialect_name == "sqlite":

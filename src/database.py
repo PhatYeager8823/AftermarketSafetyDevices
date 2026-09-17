@@ -157,8 +157,7 @@ def upload_to_cloudinary_sync(image_bytes: bytes, driver_id: str, alert_type: st
         folder_path = f"Aftermarket_Safety_Devices/{driver_id}/{date_str}/{alert_type}"
         public_id = f"{driver_id}_{alert_type}_{time_str}"
         
-        # FIX: Ép kiểu bytes sang chuỗi Base64 chuẩn JPEG để tương thích
-        # mọi phiên bản thư viện Cloudinary Python, tránh lỗi TypeError
+        # Chuyển đổi bytes sang chuỗi Base64 JPEG để tương thích upload Cloudinary
         b64_image = f"data:image/jpeg;base64,{base64.b64encode(image_bytes).decode('utf-8')}"
         
         response = cloudinary.uploader.upload(
@@ -286,7 +285,7 @@ async def delete_image_from_cloudinary(url: str):
         await asyncio.to_thread(delete_from_cloudinary_sync, public_id)
 
 
-# ===== INTEGRATE QDRANT & DEEPFACE WITH MTCNN ALIGNMENT =====
+# ===== TÍCH HỢP QDRANT & DEEPFACE =====
 COLLECTION_NAME = "driver_faces"
 qdrant_client = None
 

@@ -7,10 +7,19 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-123456}
       POSTGRES_DB: ${POSTGRES_DB:-drowsiness_db}
+      POSTGRES_INITDB_ARGS: "--encoding=UTF-8 --lc-collate=C --lc-ctype=C"
     ports:
       - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d ${POSTGRES_DB:-drowsiness_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - fleet_network
 
   pgadmin:
     image: dpage/pgadmin4
@@ -26,19 +35,31 @@ services:
       - pgadmin_data:/var/lib/pgadmin
       - ./servers.json:/pgadmin4/servers.json
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+    networks:
+      - fleet_network
 
   qdrant:
     image: qdrant/qdrant:latest
     container_name: drowsiness_qdrant
     restart: always
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
     ports:
       - "6333:6333"
       - "6334:6334"
     volumes:
       - qdrant_data:/qdrant/storage
+    networks:
+      - fleet_network
 
 volumes:
   postgres_data:
   pgadmin_data:
   qdrant_data:
+
+networks:
+  fleet_network:
+    name: fleet_safety_network
+    driver: bridge

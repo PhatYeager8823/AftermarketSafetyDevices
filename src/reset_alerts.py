@@ -4,7 +4,7 @@ from sqlalchemy import text
 import sys
 import os
 
-# Import DB URL from config
+# Nạp cấu hình DB_URL
 try:
     from config import DB_URL
 except ImportError:
@@ -16,7 +16,7 @@ async def reset_database():
     print("===================================================")
     
     try:
-        # Create connection engine
+        # Khởi tạo kết nối SQLAlchemy
         engine = create_async_engine(DB_URL, echo=False)
         async with engine.begin() as conn:
             dialect = conn.dialect.name
@@ -41,7 +41,7 @@ async def reset_database():
         print("===================================================")
 
 if __name__ == "__main__":
-    # Fix event loop policy for Windows async execution
+    # Cấu hình event loop cho môi trường Windows
     if sys.platform == 'win32':
         asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     asyncio.run(reset_database())

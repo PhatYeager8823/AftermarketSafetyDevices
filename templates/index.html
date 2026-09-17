@@ -442,7 +442,7 @@
                         <div class="position-absolute" style="top: 50%; left: 0; width: 100%; height: 1px; background: rgba(51, 65, 85, 0.4);"></div>
                         <div class="position-absolute" style="top: 0; left: 50%; width: 1px; height: 100%; background: rgba(51, 65, 85, 0.4);"></div>
                         
-                        <!-- Dynamic Pitch/Yaw Cursor -->
+                        <!-- Con trỏ góc nghiêng Pitch/Yaw -->
                         <div id="radar-dot" class="position-absolute bg-success rounded-circle" style="width: 12px; height: 12px; top: calc(50% - 6px); left: calc(50% - 6px); transition: all 0.1s cubic-bezier(0.1, 0.8, 0.3, 1.0); box-shadow: 0 0 10px #10b981, 0 0 20px #10b981; z-index: 3;"></div>
                         
                         <!-- Breathing sweep circle -->
@@ -558,7 +558,7 @@
             <div id="security-face-status" class="badge bg-secondary mb-4 py-2 w-100 text-start" style="font-size: 0.8rem; white-space: normal; word-break: break-word;"><i class="bi bi-camera me-1"></i> Đang mở camera xác thực...</div>
         </div>
 
-        <!-- PIN Pad fallback Section (hidden by default, shown after 3 failed Face ID scans) -->
+        <!-- Bàn phím nhập mã PIN dự phòng khi quét khuôn mặt không khớp -->
         <div id="security-pin-section" class="mt-2 text-start d-none">
             <label class="form-label text-white-50 fw-semibold small mb-2"><i class="bi bi-key-fill me-1 text-info"></i>Vui lòng nhập mã PIN 4 số để truy cập</label>
             <form onsubmit="submitSecurityPin(event)">
@@ -877,7 +877,7 @@
         setTimeout(() => statusText.classList.remove('badge-alert'), 2500);
     }
 
-    // Toggle camera view & pause/resume AI detection on backend
+    // Bật/tắt camera và luồng nhận diện AI trên máy chủ
     function setCameraState(active) {
         cameraActive = active;
 
@@ -1259,7 +1259,7 @@
         }
     }
 
-    // Expose close/send/cancel/mute functions to global window scope for HTML click events
+    // Đăng ký các hàm điều khiển vào đối tượng window toàn cục
     window.closeSOSModal = closeSOSModal;
     window.sendSOSDistress = sendSOSDistress;
     window.cancelSOSDistress = cancelSOSDistress;
@@ -1798,13 +1798,13 @@
         const video = document.getElementById('security-video');
         const statusElement = document.getElementById('security-face-status');
         
-        // Stop current stream if active
+        // Dừng luồng camera hiện tại nếu đang hoạt động
         if (securityStream) {
             securityStream.getTracks().forEach(track => track.stop());
             securityStream = null;
         }
         
-        // Clear active scanning interval
+        // Dọn dẹp interval quét khuôn mặt
         if (securityIntervalId) {
             clearTimeout(securityIntervalId);
             securityIntervalId = null;
@@ -1827,7 +1827,7 @@
                 console.log(`🎥 Khởi động camera xác thực Face ID: ${targetDevice.label || 'Camera ' + currentSecurityDeviceIndex}`);
             }
 
-            // Reset rotation when camera changes
+            // Đặt lại góc xoay khi chuyển đổi camera
             securityRotation = 0;
 
             securityStream = await navigator.mediaDevices.getUserMedia(constraints);
