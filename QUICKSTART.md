@@ -1,173 +1,98 @@
-## 🚀 HƯỚNG DẪN NHANH (QUICK START)
+# 🚀 HƯỚNG DẪN KHỞI ĐỘNG NHANH (QUICK START)
 
-### ⏱️ 5 Bước Chạy Ứng Dụng
+Tài liệu này giúp bạn hoặc đồng đội cài đặt và chạy toàn bộ hệ thống **Aftermarket Safety Devices** từ GitHub về máy tính chỉ trong 5 - 10 phút.
 
-#### **Bước 1**: Mở PowerShell (Windows)
+---
 
-```powershell
-# Press: Windows Key + X → Chọn PowerShell
+## ⚡ CÁCH 1: KHỞI CHẠY 1-CLICK TỰ ĐỘNG (KHUYÊN DÙNG)
+
+Dự án đã tích hợp sẵn kịch bản khởi động tự động toàn diện:
+
+1. Đảm bảo máy tính đã cài đặt **Docker Desktop** và **Python 3.10**.
+2. Nhấp đúp chuột vào file:
+   ```cmd
+   Start_AftermarketSafety.bat
+   ```
+3. Hệ thống sẽ tự động:
+   - Khởi động Docker Desktop & kích hoạt 3 container (`PostgreSQL`, `pgAdmin`, `Qdrant`).
+   - Kích hoạt môi trường ảo Python và khởi chạy Backend AI FastAPI trên cổng `8005`.
+   - Tự động mở 4 tab trình duyệt Chrome:
+     - Giao diện tài xế (HUD Driver): `http://localhost:8005/`
+     - Trung tâm giám sát đội xe (Fleet Admin): `http://localhost:8005/admin`
+     - Quản trị CSDL (pgAdmin 4): `http://localhost:5055`
+     - Vector Database Console (Qdrant Dashboard): `http://localhost:6333/dashboard`
+
+Để dừng toàn bộ hệ thống sau ca làm việc, chỉ cần nhấp đúp file:
+```cmd
+Stop_AftermarketSafety.bat
 ```
 
-#### **Bước 2**: Vào thư mục dự án
+---
 
-```powershell
-cd "C:\Users\bdpha\OneDrive\Máy tính\i will win\Tiểu luận tốt nghiệp\Aftermarket Safety Devices"
+## 🛠️ CÁCH 2: CÀI ĐẶT & CHẠY THỦ CÔNG TỪNG BƯỚC
+
+### Bước 1: Clone mã nguồn từ GitHub
+```bash
+git clone https://github.com/PhatYeager8823/AftermarketSafetyDevices.git
+cd AftermarketSafetyDevices
 ```
 
-#### **Bước 3**: Kích hoạt Virtual Environment
-
+### Bước 2: Tạo & Kích hoạt Môi trường ảo (Virtual Environment)
 ```powershell
+# Tạo môi trường ảo với Python 3.10
+python -m venv drowsy_env
+
+# Kích hoạt môi trường trên Windows PowerShell
 .\drowsy_env\Scripts\Activate.ps1
 ```
-
-> Nếu lỗi "Execution Policy", chạy:
->
-> ```powershell
-> Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
-> ```
-
-#### **Bước 4**: Cài Dependencies (Lần Đầu Thôi)
-
+*(Nếu gặp lỗi PowerShell Execution Policy, chạy lệnh sau rồi kích hoạt lại:)*
 ```powershell
+Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser
+```
+
+### Bước 3: Cài đặt các thư viện phụ thuộc
+```powershell
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
-#### **Bước 5**: Chạy Ứng Dụng! 🎬
-
+### Bước 4: Khởi động Hạ tầng Dữ liệu với Docker
+Khởi động Docker Desktop trên máy, sau đó mở terminal tại thư mục dự án và chạy:
 ```powershell
+docker compose up -d
+```
+Lệnh này sẽ tải và chạy ngầm 3 dịch vụ:
+- **PostgreSQL 15** (`localhost:5432`): Lưu trữ hồ sơ tài xế và lịch sử vi phạm.
+- **pgAdmin 4** (`localhost:5055`): Giao diện quản lý CSDL trực quan.
+- **Qdrant Vector DB** (`localhost:6333`): Lưu trữ và tìm kiếm vector khuôn mặt Face ID 512 chiều.
+
+### Bước 5: Khởi chạy Máy chủ AI (FastAPI & Computer Vision)
+```powershell
+# Cách 1: Dùng script PowerShell có sẵn
 .\run_app.ps1
-```
 
-Hoặc chạy trực tiếp:
-
-```powershell
-uvicorn main:app --reload --port 8005
-```
-
-Sau đó mở `http://localhost:8005/` và `http://localhost:8005/admin`.
-
----
-
-## 📂 Những File Mới Được Tạo Ra
-
-| File                 | Mô Tả                                      |
-| -------------------- | ------------------------------------------ |
-| **config.py**        | Tất cả tham số cấu hình (dễ dàng thay đổi) |
-| **README.md**        | Hướng dẫn chi tiết (đọc lần đầu tiên)      |
-| **requirements.txt** | ✅ Đã cập nhật với đầy đủ thư viện         |
-| **main.py**          | ✅ Đã thêm error handling & logging        |
-
----
-
-## ✅ Những Cải Thiện Đã Thực Hiện
-
-### 1️⃣ **Config File (config.py)**
-
-- ✅ Tất cả 60+ tham số tập trung ở một chỗ
-- ✅ Có comment chi tiết mỗi tham số
-- ✅ Dễ điều chỉnh mà không cần sửa code chính
-
-### 2️⃣ **Error Handling**
-
-```python
-✅ Try-Except cho YOLO model load
-✅ Kiểm tra camera trước khi dùng
-✅ Verify file audio trước khi phát
-✅ Logging chi tiết để debug
-```
-
-### 3️⃣ **Logging System**
-
-```python
-✅ File log: driver_drowsiness.log
-✅ In log vừa lên Console vừa storage file
-✅ Chi tiết lỗi, warning, info
-```
-
-### 4️⃣ **Requirements.txt**
-
-- ✅ Đã thêm version specs (tránh incompatible)
-- ✅ Thêm missing: torch, PyYAML, Pillow
-- ✅ Dễ share & cài đặt lại
-
-### 5️⃣ **README.md**
-
-- ✅ 1000+ dòng, chi tiết toàn diện
-- ✅ Hướng dẫn cài từng bước
-- ✅ Giải quyết các lỗi thường gặp
-- ✅ Mô tả hệ thống cảnh báo rõ ràng
-
----
-
-## 🔧 Cách Sử Dụng Config
-
-**Muốn thay đổi tham số?**
-
-1. Mở `config.py` bằng VS Code
-2. Tìm tham số muốn sửa (ví dụ: `PERCLOS_THRESHOLD = 20.0`)
-3. Thay giá trị (ví dụ: `PERCLOS_THRESHOLD = 15.0` → nhạy hơn)
-4. Lưu file (Ctrl+S)
-5. Chạy `.\run_app.ps1` lại
-
-**Ví dụ cụ thể**:
-
-```python
-# Trong config.py - Muốn cảnh báo sớm hơn?
-PERCLOS_THRESHOLD = 15.0          # Từ 20 → 15 (cảnh báo sớm)
-YOLO_CONF_THRESHOLD = 0.20        # Từ 0.25 → 0.20 (dễ phát hiện ngáp)
-EAR_THRESHOLD = 0.20              # Từ 0.22 → 0.20 (nhạy hơn)
+# Cách 2: Chạy trực tiếp qua Uvicorn
+uvicorn src.main:app --reload --port 8005
 ```
 
 ---
 
-## 📊 Theo Dõi Logs
+## 🌐 CÁC ĐỊA CHỈ TRUY CẬP HỆ THỐNG
 
-**Xem logs thời gian thực**:
-
-```powershell
-# PowerShell - Xem log file realtime
-Get-Content "driver_drowsiness.log" -Tail 10 -Wait
-```
-
-**Hoặc** mở file `driver_drowsiness.log` bằng Notepad/VS Code để xem toàn bộ lịch sử
+| Dịch vụ | Địa chỉ URL | Tài khoản mặc định |
+| :--- | :--- | :--- |
+| **Giao diện Tài xế (HUD)** | `http://localhost:8005/` | Nhận diện khuôn mặt hoặc PIN: `1234` |
+| **Trung tâm Điều hành (Admin)** | `http://localhost:8005/admin` | Truy cập trực tiếp |
+| **pgAdmin 4 (Quản trị SQL)** | `http://localhost:5055` | Email: `admin@admin.com` / Pass: `admin` |
+| **Qdrant Vector Console** | `http://localhost:6333/dashboard` | Không cần mật khẩu |
 
 ---
 
-## 🎯 Tiếp Theo?
+## 🔧 KHẮC PHỤC CÁC SỰ CỐ PHỔ BIẾN
 
-1. **Chạy thử** ứng dụng lần đầu (5 phút)
-2. **Đọc README** để hiểu hệ thống (15 phút)
-3. **Điều chỉnh config** theo nhu cầu (10 phút)
-4. **Test lại** với config mới
-
----
-
-## ❌ Nếu Gặp Lỗi?
-
-| Lỗi                   | Giải Pháp                                           |
-| --------------------- | --------------------------------------------------- |
-| `ModuleNotFoundError` | `pip install -r requirements.txt`                   |
-| Camera không mở       | Đóng Zoom/Discord, thử `CAMERA_INDEX = 1`           |
-| File model không tìm  | Kiểm tra `best_1.pt` có trong thư mục chính         |
-| Audio không phát      | Tạo thư mục `audio_alerts/`                         |
-| PowerShell error      | `Set-ExecutionPolicy -ExecutionPolicy RemoteSigned` |
-
-**Xem log file** để chi tiết lỗi:
-
-```powershell
-notepad driver_drowsiness.log
-```
-
----
-
-## 💡 Tips Hữu Ích
-
-- **Tăng hiệu năng**: Tăng `YOLO_FRAME_SKIP` từ 3 → 5 (chạy YOLO ít hơn)
-- **Giảm toàn bộ tham số**: Giảm `PERCLOS_THRESHOLD`, `EAR_THRESHOLD` → cảnh báo sớm hơn
-- **Debug mode**: Cập nhật `DEBUG_MODE = True` trong config
-
----
-
-**Chúc mừng! 🎉 Ứng dụng của bạn giờ đã sẵn sàng sử dụng!**
-
-Bất kỳ câu hỏi nào, kiểm tra `README.md` hoặc xem `driver_drowsiness.log` 📖
+| Hiện tượng | Nguyên nhân | Cách xử lý |
+| :--- | :--- | :--- |
+| `Cannot open camera / index 0, 2` | Camera đang bị phần mềm khác chiếm dụng hoặc sai chỉ số | Tắt Zoom/Teams/Discord; chạy script `python src\select_camera.py` để xem trực tiếp và chọn camera phù hợp. |
+| `Lỗi kết nối CSDL PostgreSQL` | Docker Desktop chưa được bật | Mở Docker Desktop và chạy `docker compose up -d`. |
+| `Lỗi nhận diện khuôn mặt Face ID` | Model DeepFace đang nạp lần đầu | Hệ thống cần 15 - 30 giây trong lần đầu để tải trọng số mạng Facenet512 và MTCNN. Có thể nhập mã PIN `1234` để mở khóa ngay. |
+| `Bị báo gạch đỏ trong VS Code` | IDE chưa nhận diện đúng Virtualenv | Nhấn `Ctrl + Shift + P` → gõ `Python: Select Interpreter` → chọn đường dẫn `.\drowsy_env\Scripts\python.exe`. |

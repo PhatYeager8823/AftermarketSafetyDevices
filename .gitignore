@@ -14,8 +14,9 @@ build/
 # Qdrant vector database (large binary data)
 qdrant_faces_db/
 
-# ML model weights (large files)
+# ML model weights
 *.pt
+!src/best_1.pt
 *.pth
 *.onnx
 
